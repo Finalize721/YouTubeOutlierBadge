@@ -20,7 +20,7 @@ function fixture(handler) {
   const ctx = vm.createContext({
     browser: { storage: { local, onChanged: { addListener(fn) { listeners.push(fn); } } } },
     navigator: { language: "en" },
-    document: { querySelectorAll: () => [] },
+    document: { documentElement: { lang: "en" }, querySelectorAll: () => [] },
     async fetch(url, init) {
       assert.equal(init.credentials, "omit");
       const data = await handler(JSON.parse(init.body));
@@ -158,8 +158,72 @@ async function failuresAndShorts() {
   assert.deepEqual(Array.from(result.items, i => i.views), [53000, 104]);
 }
 
+async function chartTitles() {
+  const requests = [];
+  const ctx = fixture(body => {
+    const lang = body.context.client.hl;
+    requests.push(lang);
+    if (lang === "en") return [video(0), video(1), video(2), video(3)];
+    if (lang === "tr") return [{ videoRenderer: { videoId: "1", title: "Bir" } }];
+    assert.equal(lang, "de");
+    if (body.continuation) return [{ videoRenderer: { videoId: "0", title: "Null" } }];
+    return [
+      { tabRenderer: { selected: true, title: "Lokalisierter Tab" } },
+      { lockupViewModel: { contentId: "1", contentType: "LOCKUP_CONTENT_TYPE_VIDEO",
+        metadata: { lockupMetadataViewModel: { title: { content: "Eins" } } } } },
+      { videoRenderer: { videoId: "2", title: "Zwei", viewCountText: "140 Mio. Aufrufe" } },
+      token("de-page-two")
+    ];
+  });
+  ctx.document.documentElement.lang = "de-DE";
+  const blob = await ctx.OBScore.baseline("channel", false);
+  const original = JSON.stringify(blob);
+  const panel = { ...data, blob, titleLanguage: "auto" };
+  const history = ctx.OBHistory.create(panel);
+  const titles = new Map();
+  const update = page => page.forEach((value, id) => titles.set(id, value));
+  await history.loadTitles(blob.video, () => false, update);
+  assert.deepEqual(requests, ["en"]);
+  await Promise.all([history.loadTitles(blob.video, active, update),
+    history.loadTitles(blob.video, active, update)]);
+  assert.deepEqual(requests, ["en", "de", "de"]);
+  assert.deepEqual(Array.from(blob.video, v => titles.get(v.id) || v.title), ["Null", "Eins", "Zwei", "3"]);
+  assert.equal(JSON.stringify(blob), original);
+  assert.equal(ctx.OBScore.score("0", 400, false, blob).score, 4);
+  await ctx.OBHistory.create(panel).loadTitles(blob.video, active, update);
+  panel.titleLanguage = "en";
+  await history.loadTitles(blob.video, active, update);
+  assert.equal(requests.length, 3);
+  panel.titleLanguage = "tr";
+  await history.loadTitles(blob.video, active, update);
+  assert.equal(titles.get("1"), "Bir");
+  assert.deepEqual(requests, ["en", "de", "de", "tr"]);
+}
+
+async function titleFallback() {
+  let calls = 0;
+  const ctx = fixture(body => {
+    assert.equal(body.context.client.hl, "de");
+    assert.equal(body.params, "EgZzaG9ydHPyBgUKA5oBAA");
+    if (++calls === 1) throw Error("offline");
+    return [{ shortsLockupViewModel: { entityId: "shorts-shelf-item-42",
+      overlayMetadata: { primaryText: { content: "Titel" } } } }];
+  });
+  ctx.document.documentElement.lang = "";
+  ctx.navigator.language = "de-AT";
+  const history = ctx.OBHistory.create({ ...data, isShort: true });
+  const sample = [{ id: "42", title: "Title" }];
+  let label = sample[0].title;
+  const update = page => { label = page.get("42"); };
+  await history.loadTitles(sample, active, update);
+  assert.equal(label, "Title");
+  await history.loadTitles(sample, active, update);
+  assert.equal(label, "Titel");
+  assert.equal(calls, 2);
+}
+
 (async () => {
-  for (const check of [baseline, datesAndScoring, paging, failuresAndShorts]) {
+  for (const check of [baseline, datesAndScoring, paging, failuresAndShorts, chartTitles, titleFallback]) {
     await check();
     console.log("ok", check.name);
   }

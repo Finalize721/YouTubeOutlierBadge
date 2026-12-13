@@ -353,6 +353,7 @@
         videoId: videoId,
         channelId: details.channelId,
         openChart: settings.openChart,
+        titleLanguage: settings.titleLanguage,
         publishedText: details.publishedText,
         title: details.title || "",
         channel: details.channel || "",
@@ -507,7 +508,22 @@
 
   api.storage.onChanged.addListener(function (changes, area) {
     if (area !== "local" || !changes.settings) return;
-    settings = Object.assign({}, OBStore.DEFAULTS, changes.settings.newValue || {});
+    var updated = Object.assign({}, OBStore.DEFAULTS, changes.settings.newValue || {});
+    // A title preference changes only the chart labels. Preserve any active
+    // date filter, scroll position and in-flight scoring work.
+    if (settings && Object.keys(OBStore.DEFAULTS).every(function (key) {
+      return key === "titleLanguage" || settings[key] === updated[key];
+    })) {
+      if (settings.titleLanguage === updated.titleLanguage) return;
+      settings.titleLanguage = updated.titleLanguage;
+      if (panelState && panelState.kind === "data") {
+        var data = panelState.data;
+        data.titleLanguage = settings.titleLanguage;
+        if (data.historySection) data.historySection.refreshTitles();
+      }
+      return;
+    }
+    settings = updated;
     T.init(settings.language);
     clearAll();
     counters = { seen: 0, scored: 0, skipped: 0, failed: 0 };

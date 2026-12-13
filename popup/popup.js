@@ -15,6 +15,7 @@
     ["scoreShorts", "checkbox"],
     ["showPanel", "checkbox"],
     ["openChart", "checkbox"],
+    ["titleLanguage", "text"],
     ["minScore", "number"],
     ["ttlHours", "number"],
     ["language", "text"]
@@ -61,6 +62,14 @@
     option(lang, "auto", T.t("optAuto"));
     option(lang, "tr", "Türkçe");
     option(lang, "en", "English");
+
+    var titles = $("titleLanguage");
+    titles.textContent = "";
+    option(titles, "auto", T.t("optYouTubeLanguage"));
+    var names = new Intl.DisplayNames([T.lang()], { type: "language" });
+    var languages = "ar bn bg ca zh-CN zh-TW hr cs da nl en fi fr de el he hi hu id it ja ko ms no fa pl pt pt-PT ro ru sk es es-419 sv ta th tr uk vi".split(" ");
+    languages.sort(function (a, b) { return names.of(a).localeCompare(names.of(b), T.lang()); });
+    languages.forEach(function (code) { option(titles, code, names.of(code)); });
   }
 
   function applyTexts() {
@@ -84,6 +93,7 @@
 
   function fillValues(s) {
     $("openChart").disabled = !s.showPanel;
+    $("titleLanguage").disabled = !s.showPanel;
     showSize(s.baselineSize);
     FIELDS.forEach(function (f) {
       var node = $(f[0]);
@@ -164,7 +174,10 @@
     FIELDS.forEach(function (f) {
       $(f[0]).addEventListener("change", function () {
         var node = $(f[0]);
-        if (f[0] === "showPanel") $("openChart").disabled = !node.checked;
+        if (f[0] === "showPanel") {
+          $("openChart").disabled = !node.checked;
+          $("titleLanguage").disabled = !node.checked;
+        }
         var patch = {};
         patch[f[0]] = f[1] === "checkbox" ? node.checked
           : f[1] === "number" ? parseFloat(node.value) : node.value;

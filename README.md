@@ -70,8 +70,8 @@ The score still uses the normal channel sample while the chart is closed.
 For a time window, choose the last 30, 90 or 365 days or select
 **Custom dates**. Both dates are included. The chart shows its own score,
 peer count and median. The main score, saved scores and feed settings stay
-unchanged. **Hide chart** removes
-the bars and keeps your selection until you leave the video.
+unchanged. **Hide chart** removes the bars and keeps your selection until
+you leave the video.
 
 The first search starts a fresh channel list. Each action reads up to eight
 pages and reuses them on this watch page. When a range is partial, use
@@ -80,6 +80,19 @@ boundaries, assuming YouTube lists uploads newest first. If a date cannot be
 verified, the previous chart stays visible. Bars represent current view counts
 of uploads published in that window. They cannot show how many views arrived
 during it.
+
+### Choose the language of chart titles
+
+The popup's **Chart titles** setting defaults to **Match YouTube**. It uses
+the YouTube page language, then your browser language if the page has none.
+You can also select a language such as **German**. **Interface language**
+controls the extension's menus separately.
+
+The chart initially shows titles from the English scoring data. While open,
+it requests localized channel pages from YouTube as needed and matches titles
+by video ID. Missing titles keep the original label. Recent results are cached
+in the current tab. Choosing English skips these extra requests. The title
+language never changes view counts, publication dates or scores.
 
 Run `node test/history.js` for offline comparison checks and
 `node test/check.js` for parsing, scoring and live YouTube checks.

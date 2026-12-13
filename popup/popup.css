@@ -49,6 +49,7 @@ button:hover { background: #3c4043; }
 }
 
 #baselineSize { width: 52px; margin-left: auto; }
+#titleLanguage { max-width: 150px; }
 #sizePresets { display: flex; gap: 5px; }
 #sizePresets button { flex: 1; padding: 3px; }
 #sizePresets [aria-pressed="true"], #applySize {

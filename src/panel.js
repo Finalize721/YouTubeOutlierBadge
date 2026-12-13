@@ -41,7 +41,6 @@ var OBPanel = (function () {
     chart.style.minWidth = (items.length * 7) + "px";
     var max = 0;
     for (var i = 0; i < items.length; i++) max = Math.max(max, items[i].views || 0);
-    if (!max) return wrap;
 
     if (median) {
       var line = el("div", "ob-median");
@@ -51,6 +50,9 @@ var OBPanel = (function () {
 
     var tip = el("div", "ob-tip");
     tip.hidden = true;
+    var slots = [];
+    var titles = items.map(function (item) { return item.title; });
+    var hovered = null;
 
     function description(item) {
       var meta = [T.t("tipViews", P.humanCount(item.views))];
@@ -67,6 +69,7 @@ var OBPanel = (function () {
       slot.tabIndex = index === items.length - 1 ? 0 : -1;
       slot.dataset.index = index;
       slot.setAttribute("aria-label", [item.title, description(item)].join(" · "));
+      slots.push(slot);
       var bar = el("div", "ob-bar" + (item.id === videoId ? " ob-bar-self" : ""));
       bar.style.height = Math.max(1, (item.views / max) * 100).toFixed(2) + "%";
       slot.appendChild(bar);
@@ -78,9 +81,15 @@ var OBPanel = (function () {
     function showTip(event) {
       var slot = event.target.closest(".ob-slot");
       if (!slot || (event.type === "mouseover" && slot.contains(event.relatedTarget))) return;
+      renderTip(slot);
+    }
+
+    function renderTip(slot) {
+      hovered = slot;
       var item = items[slot.dataset.index];
+      var title = titles[slot.dataset.index];
       tip.textContent = "";
-      if (item.title) tip.appendChild(el("div", "ob-tip-title", item.title));
+      if (title) tip.appendChild(el("div", "ob-tip-title", title));
       tip.appendChild(el("div", "ob-tip-meta", description(item)));
       tip.hidden = false;
       /* Balon grafiğin içinde kalmalı. Genişliği içeriğe göre değiştiği için
@@ -126,7 +135,18 @@ var OBPanel = (function () {
       legend.appendChild(el("span", null, T.t("chartNotInPool")));
     }
     wrap.appendChild(legend);
-    return wrap;
+    return {
+      element: wrap,
+      setTitles: function (localized) {
+        items.forEach(function (item, i) {
+          var title = localized.get(item.id) || item.title;
+          if (titles[i] === title) return;
+          titles[i] = title;
+          slots[i].setAttribute("aria-label", [title, description(item)].join(" · "));
+          if (slots[i] === hovered && !tip.hidden) renderTip(hovered);
+        });
+      }
+    };
   }
 
   function historySection(data, pool) {
@@ -147,6 +167,17 @@ var OBPanel = (function () {
     var selection = { items: pool, more: true };
     var range = null, selected = "loaded", busy = false;
     var buttons = {};
+    var chart = null;
+    var titleRequest = 0;
+
+    function refreshTitles() {
+      if (!chart) return;
+      var request = ++titleRequest;
+      chart.setTitles(new Map());
+      history.loadTitles(selection.items, function () {
+        return request === titleRequest && section.isConnected && !!chart;
+      }, chart.setTitles);
+    }
 
     function button(key, label, action) {
       var btn = el("button", "ob-action", label);
@@ -252,16 +283,20 @@ var OBPanel = (function () {
       status.textContent = range && selection.more ? T.t("historyPartial")
         : !range && !selection.more ? T.t("historyEnd") : "";
       plot.textContent = "";
+      chart = null;
       if (!items.length) {
         plot.appendChild(el("div", "ob-note", T.t("historyEmpty")));
         return;
       }
-      plot.appendChild(distribution(items, data.videoId, result.median));
+      chart = distribution(items, data.videoId, result.median);
+      plot.appendChild(chart.element);
       var viewport = plot.querySelector(".ob-viewport");
       viewport.scrollLeft = viewport.scrollWidth;
+      refreshTitles();
     }
 
     return {
+      refreshTitles: refreshTitles,
       show: function (panel) {
         panel.appendChild(section);
         if (!plot.firstChild) draw();
@@ -269,6 +304,7 @@ var OBPanel = (function () {
       hide: function () {
         section.remove();
         // Keep the selection for this video but release the bars and tooltip.
+        chart = null;
         plot.textContent = "";
       }
     };

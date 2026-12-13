@@ -5,6 +5,49 @@ var OBHistory = (function () {
 
   var MAX_PAGES = 8; // Per click, including the first page.
   var STEP = 60;
+  var titleCache = new Map(); // Recent channel / format / language combinations in this tab.
+
+  function titleLanguage(choice) {
+    var tag = choice && choice !== "auto" ? choice
+      : document.documentElement.lang || navigator.language || "en";
+    tag = tag.replace(/_/g, "-").toLowerCase();
+    if (/^zh-(tw|hant)/.test(tag)) return "zh-TW";
+    if (/^zh-(hk|mo)/.test(tag)) return "zh-HK";
+    if (/^zh\b/.test(tag)) return "zh-CN";
+    if (tag === "pt-pt") return "pt-PT";
+    if (tag === "es-419") return tag;
+    return /^[a-z]{2,3}(-|$)/.test(tag) ? tag.split("-")[0] : "en";
+  }
+
+  function titlePages(data, language) {
+    var tab = data.isShort ? "shorts" : "videos";
+    var key = [data.channelId, tab, language].join(":");
+    var entry = titleCache.get(key);
+    if (!entry || entry.fetchedAt !== data.blob.fetchedAt) {
+      entry = {
+        fetchedAt: data.blob.fetchedAt,
+        next: OBTube.channelPages(data.channelId, tab, language),
+        titles: new Map(), count: 0, more: true, pending: null
+      };
+    }
+    titleCache.delete(key);
+    titleCache.set(key, entry);
+    if (titleCache.size > 8) titleCache.delete(titleCache.keys().next().value);
+    return entry;
+  }
+
+  function nextTitles(entry) {
+    if (!entry.pending) {
+      entry.pending = entry.next().then(function (page) {
+        page.items.forEach(function (item) {
+          if (item.title.trim()) entry.titles.set(item.videoId, item.title);
+        });
+        entry.count += page.items.length;
+        entry.more = page.more;
+      }).finally(function () { entry.pending = null; });
+    }
+    return entry.pending;
+  }
 
   // Use calendar days, including both endpoints. Keep the date on YouTube's
   // English (hl=en) label without converting midnight across time zones.
@@ -34,6 +77,26 @@ var OBHistory = (function () {
 
     function loaded() {
       return { items: items.slice(), more: more };
+    }
+
+    // The title overlay never writes to the score pool. Limit pagination to
+    // the uploads already requested, even if a translation is missing.
+    async function loadTitles(selection, active, update) {
+      var language = titleLanguage(data.titleLanguage);
+      if (language === "en" || !selection.length || !active()) return;
+      var entry = titlePages(data, language);
+      var limit = Math.max(data.blob.size, scanned);
+      if (entry.titles.size) update(entry.titles);
+      while (active() && entry.more && entry.count < limit &&
+             selection.some(function (item) { return !entry.titles.has(item.id); })) {
+        try {
+          await nextTitles(entry);
+        } catch (err) {
+          // Keep the English fallback and allow a retry on the next open.
+          return;
+        }
+        if (active()) update(entry.titles);
+      }
     }
 
     async function load(range, active) {
@@ -88,7 +151,7 @@ var OBHistory = (function () {
       return { items: items.slice(start, end), more: partial };
     }
 
-    return { load: load, loaded: loaded };
+    return { load: load, loaded: loaded, loadTitles: loadTitles };
   }
 
   return { create: create, recentDays: recentDays };

@@ -73,6 +73,19 @@ eskiye sıralandığı varsayılır. Sınırdaki yayın tarihleri video ayrınt�
 doğrulanamazsa önceki grafik korunur. Çubuklar seçilen tarihlerde yayımlanan
 videoların bugünkü toplam izlenmesini gösterir.
 
+### Grafikteki video başlıklarının dili
+
+Araç çubuğundaki **Grafik başlıkları** ayarı varsayılan olarak **YouTube dili**
+seçeneğini kullanır. Sayfanın dili belirtilmemişse tarayıcının dili kullanılır.
+İsterseniz Almanca gibi bir dili kendiniz seçebilirsiniz. **Arayüz dili**
+eklentinin menülerini ayrı olarak ayarlar.
+
+Grafik önce İngilizce skor verilerindeki başlıkları gösterir. Grafik açıkken
+gerektiğinde YouTube'dan seçilen dilde kanal sayfaları alınır ve başlıklar
+video kimliklerine göre eşleştirilir. Eşleşme yoksa önceki başlık korunur.
+Sonuçlar geçerli sekmede önbelleğe alınır. İngilizce seçilirse ek istek
+gönderilmez. Başlık dili izlenmeleri, yayın tarihlerini ve skorları etkilemez.
+
 Çevrimdışı karşılaştırma testleri için `node test/history.js`, ayrıştırma,
 skor ve canlı YouTube testleri için `node test/check.js` komutunu çalıştırın.
 

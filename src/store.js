@@ -25,6 +25,7 @@ var OBStore = (function () {
     scoreShorts: true,
     showPanel: true,
     openChart: false,
+    titleLanguage: "auto",
     language: "auto"        /* auto | tr | en */
   };
 

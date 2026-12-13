@@ -275,8 +275,11 @@ html[dark] .ob-dates input { color-scheme: dark; }
 .ob-tip-title {
   font-weight: 500;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
 }
 
 .ob-tip-meta { color: var(--yt-spec-text-secondary, #909090); }

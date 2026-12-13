@@ -1,8 +1,7 @@
 /* YouTube'un dahili (InnerTube) API'sine karşı istemci.
  *
- * İstekler hep hl=en/gl=US gider: izlenme kısaltmaları ("1.2M") ve yaş metni
- * ("3 months ago") tek bir dilde ayrıştırılsın diye. Kullanıcının arayüz dili
- * ne olursa olsun burası İngilizce okur.
+ * İstatistikler hl=en/gl=US ile alınır. Yalnızca grafik başlıkları için
+ * farklı bir dilde istek yapılabilir.
  *
  * Oturum bilgisi gönderilmez (credentials: "omit"): rozet hesabının kullanıcının
  * YouTube hesabıyla ilişkilendirilmesi için bir sebep yok.
@@ -40,12 +39,12 @@ var OBTube = (function () {
     return cachedVersion;
   }
 
-  function context() {
+  function context(titleLanguage) {
     return {
       client: {
         clientName: "WEB",
         clientVersion: clientVersion(),
-        hl: "en",
+        hl: titleLanguage || "en",
         gl: "US"
       }
     };
@@ -97,8 +96,8 @@ var OBTube = (function () {
     });
   }
 
-  function post(endpoint, body) {
-    var payload = Object.assign({}, body, { context: context() });
+  function post(endpoint, body, titleLanguage) {
+    var payload = Object.assign({}, body, { context: context(titleLanguage) });
     return request(BASE + "/" + endpoint + "?prettyPrint=false", {
       method: "POST",
       credentials: "omit",
@@ -112,11 +111,12 @@ var OBTube = (function () {
   /* --- Yanıt ayrıştırma ------------------------------------------------ */
 
   /* Kanal sekmelerinde kullanılan 'lockupViewModel' biçimi. */
-  function parseLockup(lv) {
+  function parseLockup(lv, titlesOnly) {
     if (lv.contentType !== "LOCKUP_CONTENT_TYPE_VIDEO") return null;
     var vid = lv.contentId;
     if (!vid) return null;
     var meta = (lv.metadata && lv.metadata.lockupMetadataViewModel) || {};
+    if (titlesOnly) return { videoId: vid, title: P.textOf(meta.title) };
     var rows = P.findFirst(meta, "metadataRows") || [];
     var parts = [];
     for (var i = 0; i < rows.length; i++) {
@@ -165,7 +165,7 @@ var OBTube = (function () {
   }
 
   /* Shorts sekmesinin 'shortsLockupViewModel' biçimi. Yayın tarihi içermez. */
-  function parseShortsLockup(sl) {
+  function parseShortsLockup(sl, titlesOnly) {
     var entity = sl.entityId || "";
     var prefix = "shorts-shelf-item-";
     /* Video kimliğinin kendisi de tire içerebilir ("Ab3-xc"), o yüzden sondan
@@ -174,6 +174,7 @@ var OBTube = (function () {
     if (!vid) vid = P.findFirst(sl, "videoId");
     if (!vid) return null;
     var meta = sl.overlayMetadata || {};
+    if (titlesOnly) return { videoId: vid, title: P.textOf(meta.primaryText) };
     var views = P.parseCountEn(P.textOf(meta.secondaryText));
     var parts = (meta.secondRow && meta.secondRow.metadataParts) || [];
     for (var i = 0; views == null && i < parts.length; i++) {
@@ -193,9 +194,10 @@ var OBTube = (function () {
     };
   }
 
-  function parseVideoRenderer(vr) {
+  function parseVideoRenderer(vr, titlesOnly) {
     var vid = vr.videoId;
     if (!vid) return null;
+    if (titlesOnly) return { videoId: vid, title: P.textOf(vr.title) };
     var published = P.textOf(vr.publishedTimeText);
     var lengthText = P.textOf(vr.lengthText);
     return {
@@ -227,7 +229,7 @@ var OBTube = (function () {
     return "";
   }
 
-  function collect(data, videos, seen) {
+  function collect(data, videos, seen, titlesOnly) {
     var kinds = [
       ["lockupViewModel", parseLockup],
       ["shortsLockupViewModel", parseShortsLockup],
@@ -236,7 +238,7 @@ var OBTube = (function () {
     for (var i = 0; i < kinds.length; i++) {
       var nodes = P.findAll(data, kinds[i][0]);
       for (var j = 0; j < nodes.length; j++) {
-        var item = kinds[i][1](nodes[j]);
+        var item = kinds[i][1](nodes[j], titlesOnly);
         if (item && !seen[item.videoId]) {
           seen[item.videoId] = true;
           videos.push(item);
@@ -246,7 +248,7 @@ var OBTube = (function () {
   }
 
   // One cursor per consumer. A failed request leaves its page available for retry.
-  function channelPages(channelId, tab) {
+  function channelPages(channelId, tab, titleLanguage) {
     var params = CHANNEL_TABS[tab];
     var seen = Object.create(null), tokens = new Set();
     var body = { browseId: channelId, params: params };
@@ -254,11 +256,12 @@ var OBTube = (function () {
     return async function nextPage() {
       if (!params) throw new Error("bilinmeyen sekme: " + tab);
       if (!body) return { items: [], more: false };
-      var data = await post("browse", body);
-      // A missing tab can silently redirect to a different one.
-      var selected = body.browseId && selectedTab(data);
+      var data = await post("browse", body, titleLanguage);
+      // Only English tabs have predictable names. Localized titles are
+      // matched to IDs already present in the English comparison.
+      var selected = !titleLanguage && body.browseId && selectedTab(data);
       var items = [];
-      if (!selected || selected.indexOf(TAB_TITLES[tab]) >= 0) collect(data, items, seen);
+      if (!selected || selected.indexOf(TAB_TITLES[tab]) >= 0) collect(data, items, seen, !!titleLanguage);
       var token = continuationToken(data);
       body = null;
       if (items.length && token && !tokens.has(token)) {
