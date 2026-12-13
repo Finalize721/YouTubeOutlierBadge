@@ -27,6 +27,7 @@
         "src/actions.js",
         "src/menu.js",
         "src/badge.js",
+        "src/history.js",
         "src/panel.js",
         "src/content.js"
       ],

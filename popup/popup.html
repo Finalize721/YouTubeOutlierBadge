@@ -32,10 +32,15 @@
     <input type="checkbox" id="showPanel">
   </label>
 
-  <label class="row">
-    <span data-i18n="popupBaselineSize"></span>
-    <select id="baselineSize"></select>
-  </label>
+  <form id="comparison">
+    <div class="row">
+      <label for="baselineSize" data-i18n="popupBaselineSize"></label>
+      <input id="baselineSize" type="number" step="1" required aria-describedby="baselineHint">
+      <button id="applySize" type="submit" data-i18n="apply" hidden></button>
+    </div>
+    <div id="sizePresets"></div>
+    <div class="note" id="baselineHint"></div>
+  </form>
 
   <label class="row">
     <span data-i18n="popupMinScore"></span>

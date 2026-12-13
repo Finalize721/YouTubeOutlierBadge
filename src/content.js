@@ -213,6 +213,8 @@
 
   function processCard(card) {
     var videoId = videoIdOf(card);
+    var startedWith = settings;
+    function stale() { return startedWith !== settings || card.obVideoId !== videoId; }
     /* Erken dönüşlerin hepsi obBadged'i düşürmek zorunda: bayrak yüksek ama
      * rozet yok kalırsa scan()'in geri basma dalı kartı her turda yeniden
      * işleyen bir döngüye girer. */
@@ -236,7 +238,7 @@
       if (!channelId) throw new Error("kanal bulunamadı");
       return OBScore.baseline(channelId, isShort);
     }).then(function (blob) {
-      if (card.obVideoId !== videoId) return;   /* kart başka videoya geçti */
+      if (stale()) return;   /* kart başka videoya geçti */
       var own = OBScore.lookupViews(videoId, blob);
       /* The baseline is cached for up to ttlHours, so its count for a fresh
        * upload can be hours behind the card (a video cached at 10K that now
@@ -254,7 +256,7 @@
         return { blob: blob, own: own, views: d.views };
       });
     }).then(function (ctx) {
-      if (!ctx || card.obVideoId !== videoId) return;
+      if (!ctx || stale()) return;
       var blob = ctx.blob;
       var own = ctx.own;
       var result = OBScore.score(videoId, ctx.views, isShort, blob);
@@ -277,6 +279,7 @@
       card.obBadged = true;
       OBBadge.show(card, result, { young: age != null && age < 7, isShort: isShort });
     }).catch(function (err) {
+      if (stale()) return;
       counters.failed++;
       lastError = String(err && err.message ? err.message : err);
       card.obBadged = false;
@@ -326,7 +329,7 @@
     }
     panelVideoId = videoId;
 
-    panelState = { kind: "loading" };
+    var loading = panelState = { kind: "loading" };
     drawPanel();
     var details = null;
     OBTube.videoDetails(videoId).then(function (d) {
@@ -338,16 +341,18 @@
         return { blob: blob, isShort: isShort };
       });
     }).then(function (ctx) {
-      if (panelVideoId !== videoId) return;
+      if (panelState !== loading) return;
       var own = OBScore.lookupViews(videoId, ctx.blob);
       var result = OBScore.score(videoId, details.views, ctx.isShort, ctx.blob);
-      if (result.score == null) {
+      if (!result.views) {
         panelState = { kind: "error", message: T.t("panelNoScore", OBScore.MIN_SAMPLE) };
         drawPanel();
         return;
       }
       panelState = { kind: "data", data: {
         videoId: videoId,
+        channelId: details.channelId,
+        publishedText: details.publishedText,
         title: details.title || "",
         channel: details.channel || "",
         score: result.score,
@@ -361,7 +366,7 @@
       } };
       drawPanel();
     }).catch(function (err) {
-      if (panelVideoId !== videoId) return;
+      if (panelState !== loading) return;
       lastError = String(err && err.message ? err.message : err);
       panelState = { kind: "error", message: T.t("panelError", lastError) };
       drawPanel();
@@ -440,6 +445,10 @@
   function clearAll() {
     var cards = document.querySelectorAll(CARD_SELECTOR);
     for (var i = 0; i < cards.length; i++) {
+      if (cards[i].obObserved) {
+        observer.unobserve(cards[i]);
+        cards[i].obObserved = false;
+      }
       OBBadge.clear(cards[i]);
       cards[i].obVideoId = null;
       cards[i].obBadged = false;

@@ -145,9 +145,12 @@ var OBParse = (function () {
 
   function scoreLabel(score) {
     if (score >= 10) return Math.round(score) + "x";
-    var rounded = Math.round(score * 10) / 10;
-    if (typeof OBI18n === "undefined") return rounded.toFixed(1) + "x";
-    return OBI18n.num(rounded, 1) + "x";
+    var tiny = score > 0 && score < 0.01;
+    var digits = score > 0 && score < 0.1 ? 2 : 1;
+    var factor = digits === 2 ? 100 : 10;
+    var rounded = tiny ? 0.01 : Math.round(score * factor) / factor;
+    var label = typeof OBI18n === "undefined" ? rounded.toFixed(digits) : OBI18n.num(rounded, digits);
+    return (tiny ? "<" : "") + label + "x";
   }
 
   return {

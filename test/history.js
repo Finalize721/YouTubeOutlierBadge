@@ -1,0 +1,164 @@
+/* Offline coverage using the same scripts as the extension, with only
+ * extension storage and YouTube's HTTP responses supplied by this test. */
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+function fixture(handler) {
+  const values = {};
+  const listeners = [];
+  const local = {
+    async get(key) { return { [key]: values[key] }; },
+    async set(patch) {
+      Object.assign(values, patch);
+      for (const key in patch) {
+        for (const callback of listeners) callback({ [key]: { newValue: patch[key] } }, "local");
+      }
+    }
+  };
+  const ctx = vm.createContext({
+    browser: { storage: { local, onChanged: { addListener(fn) { listeners.push(fn); } } } },
+    navigator: { language: "en" },
+    document: { querySelectorAll: () => [] },
+    async fetch(url, init) {
+      assert.equal(init.credentials, "omit");
+      const data = await handler(JSON.parse(init.body));
+      return { ok: true, json: async () => data };
+    }
+  });
+  for (const file of ["i18n", "parse", "innertube", "store", "score", "history"]) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "src", file + ".js"), "utf8"), ctx);
+  }
+  return { ...ctx, values, local };
+}
+
+function video(id, published = "1 month ago", views = "100 views") {
+  return { videoRenderer: {
+    videoId: String(id), title: String(id), publishedTimeText: published, viewCountText: views
+  } };
+}
+const token = value => ({ continuationCommand: { token: value } });
+const date = value => ({ videoPrimaryInfoRenderer: { dateText: { simpleText: value } } });
+const active = () => true;
+const data = { channelId: "channel", videoId: "0", publishedText: "Mar 3, 2024", blob: { size: 4 } };
+const ids = result => Array.from(result.items, item => item.id);
+
+async function baseline() {
+  let release;
+  const waiting = new Promise(resolve => { release = resolve; });
+  let calls = 0;
+  const ctx = fixture(async () => {
+    if (++calls === 1) await waiting;
+    return Array.from({ length: 200 }, (_, i) => video(i));
+  });
+  assert.equal((await ctx.OBStore.settings()).baselineSize, 30);
+  const old = ctx.OBScore.baseline("channel", false);
+  await new Promise(resolve => setImmediate(resolve));
+  await ctx.local.set({ settings: { baselineSize: 47 } });
+  const result = await ctx.OBScore.baseline("channel", false);
+  assert.equal(result.video.length, 47);
+  release();
+  assert.equal((await old).video.length, 30);
+  assert.equal(ctx.values["bl:channel"].size, 47);
+  assert.equal(ctx.OBScore.score("0", 400, false, result).sample, 46);
+  assert.equal(ctx.OBScore.score("outside", 400, false, result).sample, 47);
+  for (const n of [4, 180, 3, 181, 30.5]) {
+    await ctx.local.set({ settings: { baselineSize: n } });
+    assert.equal((await ctx.OBStore.settings()).baselineSize, n === 4 || n === 180 ? n : 30);
+  }
+  assert.equal(ctx.OBParse.scoreLabel(0.018), "0.02x");
+  ctx.OBI18n.init("tr");
+  assert.equal(ctx.OBParse.scoreLabel(0.004), "<0,01x");
+}
+
+async function datesAndScoring() {
+  let calls = 0;
+  const days = ["Mar 3", "Mar 2", "Mar 2", "Mar 1", "Feb 29", "Feb 29", "Feb 28"];
+  const ctx = fixture(body => {
+    calls++;
+    if (body.videoId) return date("Premiered " + days[body.videoId] + ", 2024");
+    if (body.continuation) return [video(3), video(4), video(5), video(6)];
+    return [video(0), video(1), video(2), video(3), video("live", "Streamed 4 days ago"),
+      video("hidden", "1 month ago", "No views"), token("more")];
+  });
+  const history = ctx.OBHistory.create(data);
+  assert.equal(calls, 0);
+  const range = { from: "2024-02-29", to: "2024-03-02" };
+  const result = await history.load(range, active);
+  assert.deepEqual(ids(result), ["1", "2", "3", "4", "5"]);
+  assert.equal(result.more, false);
+  const count = calls;
+  await history.load(range, active);
+  assert.equal(calls, count);
+  assert.deepEqual(ids(await history.load({ from: range.to, to: range.to }, active)), ["1", "2"]);
+  assert.deepEqual(ids(await history.load({ from: "2024-01-01", to: "2024-01-31" }, active)), []);
+  const all = await history.load(null, active);
+  assert.deepEqual(ids(all), ["0", "1", "2", "3", "4", "5", "6"]);
+  const score = ctx.OBScore.score("0", 500, false, { video: all.items });
+  assert.equal(score.score, 5);
+  assert.equal(score.sample, 6);
+  assert.deepEqual(ctx.values, {});
+}
+
+async function paging() {
+  let pages = 0;
+  const ctx = fixture(body => {
+    if (body.videoId) return date("Jan 1, 2024");
+    pages++;
+    const rows = Array.from({ length: 30 }, (_, i) => video(30 * (pages - 1) + i));
+    if (pages < 10) rows.push(token(String(pages)));
+    return rows;
+  });
+  const history = ctx.OBHistory.create({ ...data, blob: { size: 30 } });
+  assert.equal((await history.load(null, active)).items.length, 90);
+  assert.equal((await history.load(null, active)).items.length, 150);
+  assert.equal(pages, 5);
+  pages = 0;
+  const filtered = ctx.OBHistory.create(data);
+  const range = { from: "2023-01-01", to: "2024-12-31" };
+  assert.equal((await filtered.load(range, active)).more, true);
+  assert.equal(pages, 8);
+  const complete = await filtered.load(range, active);
+  assert.equal(complete.more, false);
+  assert.equal(complete.items.length, 300);
+  assert.equal(pages, 10);
+  assert.deepEqual(ctx.values, {});
+}
+
+async function failuresAndShorts() {
+  let calls = 0;
+  const ctx = fixture(body => {
+    if (body.videoId) return date("2 months ago");
+    if (++calls === 1) throw Error("offline");
+    if (body.continuation) return [video("4"), token("same")];
+    return [video("1"), video("2"), video("3"), token("same")];
+  });
+  const history = ctx.OBHistory.create(data);
+  await assert.rejects(history.load(null, () => false), /closed/);
+  assert.equal(calls, 0);
+  await assert.rejects(history.load(null, active), /offline/);
+  assert.deepEqual(ids(await history.load(null, active)), ["1", "2", "3", "4"]);
+  assert.equal(calls, 3);
+  await assert.rejects(history.load({ from: "2022-01-01", to: "2024-04-04" }, active), /date/);
+  const shorts = fixture(body => {
+    assert.equal(body.params, "EgZzaG9ydHPyBgUKA5oBAA");
+    return [
+      { shortsLockupViewModel: { entityId: "shorts-shelf-item-a", overlayMetadata: {
+        secondRow: { metadataParts: [{ text: { content: "53K views" } }] }
+      } } },
+      { shortsLockupViewModel: { entityId: "shorts-shelf-item-b", overlayMetadata: {
+        secondaryText: { content: "104 views" }
+      } } }
+    ];
+  });
+  const result = await shorts.OBHistory.create({ ...data, isShort: true }).load(null, active);
+  assert.deepEqual(Array.from(result.items, i => i.views), [53000, 104]);
+}
+
+(async () => {
+  for (const check of [baseline, datesAndScoring, paging, failuresAndShorts]) {
+    await check();
+    console.log("ok", check.name);
+  }
+})().catch(err => { console.error(err); process.exitCode = 1; });

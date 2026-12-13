@@ -174,10 +174,16 @@ var OBTube = (function () {
     if (!vid) vid = P.findFirst(sl, "videoId");
     if (!vid) return null;
     var meta = sl.overlayMetadata || {};
+    var views = P.parseCountEn(P.textOf(meta.secondaryText));
+    var parts = (meta.secondRow && meta.secondRow.metadataParts) || [];
+    for (var i = 0; views == null && i < parts.length; i++) {
+      var text = P.textOf(parts[i].text);
+      if (/\bviews?\b/i.test(text)) views = P.parseCountEn(text);
+    }
     return {
       videoId: vid,
       title: P.textOf(meta.primaryText),
-      views: P.parseCountEn(P.textOf(meta.secondaryText)),
+      views: views,
       publishedText: "",
       ageDays: null,
       durationSeconds: null,
@@ -239,33 +245,39 @@ var OBTube = (function () {
     }
   }
 
-  /* Bir kanal sekmesindeki videolar, en yeniden eskiye, en fazla `limit` tane.
-   * Kanalda o sekme yoksa YouTube sessizce başka bir sekme döndürdüğü için
-   * seçili sekmenin başlığı doğrulanır; uymuyorsa boş liste döner. */
-  function channelTab(channelId, tab, limit) {
+  // One cursor per consumer. A failed request leaves its page available for retry.
+  function channelPages(channelId, tab) {
     var params = CHANNEL_TABS[tab];
-    if (!params) return Promise.reject(new Error("bilinmeyen sekme: " + tab));
-    var videos = [], seen = {}, tokens = {};
+    var seen = Object.create(null), tokens = new Set();
+    var body = { browseId: channelId, params: params };
 
-    function round(data) {
-      if (!videos.length) {
-        var sel = selectedTab(data);
-        if (sel && sel.indexOf(TAB_TITLES[tab]) < 0) return videos;
-      }
-      var before = videos.length;
-      collect(data, videos, seen);
+    return async function nextPage() {
+      if (!params) throw new Error("bilinmeyen sekme: " + tab);
+      if (!body) return { items: [], more: false };
+      var data = await post("browse", body);
+      // A missing tab can silently redirect to a different one.
+      var selected = body.browseId && selectedTab(data);
+      var items = [];
+      if (!selected || selected.indexOf(TAB_TITLES[tab]) >= 0) collect(data, items, seen);
       var token = continuationToken(data);
-      /* İlerleme yoksa ya da YouTube aynı token'ı tekrar veriyorsa dur:
-       * aksi halde bazı kanallarda sonsuz döngüye giriliyor. */
-      if (videos.length >= limit || !token || tokens[token] || videos.length === before) {
-        return videos.slice(0, limit);
+      body = null;
+      if (items.length && token && !tokens.has(token)) {
+        tokens.add(token);
+        body = { continuation: token };
       }
-      tokens[token] = true;
-      if (Object.keys(tokens).length > MAX_ROUNDS) return videos.slice(0, limit);
-      return post("browse", { continuation: token }).then(round);
-    }
+      return { items: items, more: !!body };
+    };
+  }
 
-    return post("browse", { browseId: channelId, params: params }).then(round);
+  async function channelTab(channelId, tab, limit) {
+    var next = channelPages(channelId, tab);
+    var videos = [];
+    for (var i = 0; i <= MAX_ROUNDS && videos.length < limit; i++) {
+      var page = await next();
+      videos = videos.concat(page.items);
+      if (!page.more) break;
+    }
+    return videos.slice(0, limit);
   }
 
   function channelIdIn(url) {
@@ -344,6 +356,7 @@ var OBTube = (function () {
 
   return {
     channelTab: channelTab,
+    channelPages: channelPages,
     resolveChannel: resolveChannel,
     videoDetails: videoDetails,
     clientVersion: clientVersion

@@ -15,9 +15,9 @@ tazelenir. İzlediğin video, video sayfasındaki panelden ya da eklentinin
 ikonundan da kaydedilebilir.
 
 Sunucu, API anahtarı, hesap yok: eklenti youtube.com içinden YouTube'un kendi
-dahili (InnerTube) ucuna oturumsuz istek atar. Kanal başına bir istek, sonucu
-`storage.local` içinde varsayılan 24 saat tutulur, kartlar ancak ekrana girince
-işlenir.
+dahili (InnerTube) uçlarına oturumsuz istek atar. Kanal verileri varsayılan
+olarak 24 saat `storage.local` içinde tutulur. Büyük örneklemler için birden
+fazla sayfa gerekebilir. Kartlar ekrana yaklaştıkça işlenir.
 
 ![YouTube ana sayfasında outlier skorları](screenshots/home.webp)
 
@@ -36,14 +36,40 @@ kaybolur.
 
 ## Kullanım
 
-Araç çubuğundaki simge ayarları açar: rozetleri kapat, Shorts'u puanlama, baseline
-boyutu (son 15/30/60/90 video), belirli bir skorun altını gizle, önbellek ömrü,
-arayüz dili ve önbellek temizleme. Aynı pencerede o sekmede kaç kartın taranıp
+Araç çubuğundaki simgeden rozetleri ve Shorts puanlamasını kapatabilir, düşük
+skorları gizleyebilir, önbellek ömrünü ve dili ayarlayabilir veya önbelleği
+temizleyebilirsiniz. Aynı pencerede o sekmede kaç kartın taranıp
 kaçının skorlandığı yazar, rozet çıkmıyorsa nedeni oradan görünür. Arayüz Türkçe
 ve İngilizce, varsayılan olarak tarayıcının diline uyar.
 
-Ayrıştırma ve skor mantığını tarayıcı açmadan denemek için `node test/check.js`
-(gerçek bir kanal çağrısı da atar).
+### Karşılaştırma sınırı
+
+Araç çubuğundaki **Karşılaştırma sınırı** bölümünde 15, 30, 60, 90, 120 veya
+180'i seçin. İsterseniz 4 ile 180 arasında bir tam sayı girip **Uygula**'ya
+basın. Varsayılan değer 30'dur. Değişiklik açık YouTube sekmelerine de yansır.
+
+Sınır, kanalın Videolar veya Shorts sekmesinde filtrelemeden önce taranan
+yüklemeleri sayar. Canlı yayınlar, üyelere özel videolar, izlenmesi sıfır veya
+bilinmeyen videolar ve izlediğiniz video çıkarılır. Bu nedenle son 30 videonun
+hepsi uygunsa ve izlediğiniz video bunlardan biriyse karşılaştırmada 29 video
+kalır. Panelde kullanılan gerçek sayı görünür.
+
+### Tek videoya özel karşılaştırma
+
+İzleme sayfasında grafiğin üstündeki **Geçmişi incele**'ye tıklayın. **Daha eski
+videoları yükle** her tıklamada yaklaşık 60 yüklemeyi daha tarar. Son 30, 90
+veya 365 günü seçebilir ya da **Tarih seç** ile iki uç da dahil bir aralık
+belirleyebilirsiniz. Grafiğin skoru ve medyanı ana skoru, kayıtlı skorları
+veya ayarları değiştirmez. Videodan ayrılınca ek veriler silinir.
+
+İlk arama kanal listesini yeniden alır. Her işlem en fazla sekiz sayfa tarar.
+Aralık tamamlanmadıysa **Aramaya devam et**'i kullanın. Videoların yeniden
+eskiye sıralandığı varsayılır. Sınırdaki yayın tarihleri video ayrıntılarından
+doğrulanamazsa önceki grafik korunur. Çubuklar seçilen tarihlerde yayımlanan
+videoların bugünkü toplam izlenmesini gösterir.
+
+Çevrimdışı karşılaştırma testleri için `node test/history.js`, ayrıştırma,
+skor ve canlı YouTube testleri için `node test/check.js` komutunu çalıştırın.
 
 ## Bilinen sınırlar
 

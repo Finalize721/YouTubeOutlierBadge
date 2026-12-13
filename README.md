@@ -16,9 +16,10 @@ and get their scores refreshed when the page opens. The video you are watching
 can also be saved from the watch panel or the toolbar popup.
 
 No server, no API key, no account: the extension calls YouTube's own internal
-(InnerTube) endpoint from inside youtube.com, without session credentials. One
-request per channel, cached in `storage.local` for 24 hours by default, and cards
-are only processed once they scroll into view.
+(InnerTube) endpoints from inside youtube.com without session credentials.
+Channel results are cached in `storage.local` for 24 hours by default. Larger
+samples can require several pages per channel. Cards are processed as they
+approach the viewport.
 
 ![Outlier scores on the YouTube home page](screenshots/home.webp)
 
@@ -37,15 +38,47 @@ closes.
 
 ## Using it
 
-The toolbar icon opens the settings: turn badges off, skip Shorts, pick the
-baseline size (last 15/30/60/90 videos), hide scores below a threshold, set the
+The toolbar icon opens the settings. Turn badges off, skip Shorts, choose the
+comparison limit, hide scores below a threshold, set the
 cache lifetime, choose the interface language, and clear the cache. The same
 popup reports how many cards were scanned and scored in that tab, which is where
 you look first when a badge fails to appear. The interface is available in
 English and Turkish, following the browser's language by default.
 
-To exercise the parsing and scoring logic without opening a browser, run
-`node test/check.js` (it makes one real channel call too).
+### Choose the feed comparison
+
+Open **Max videos to compare** in the toolbar popup. Click 15, 30, 60, 90,
+120 or 180, or enter any whole number from 4 to 180 and click **Apply**.
+The default is 30. Changes apply to open YouTube tabs.
+
+The limit counts recent uploads on the channel's Videos or Shorts tab before
+filtering. Each eligible upload contributes one view count. The extension skips
+live streams, members-only uploads and missing or zero counts, then excludes
+the video being scored. With 30 usable uploads, a video in that set has 29
+peers. A video outside it has 30. The watch panel shows the actual peer count.
+The watched video's own views come from YouTube's video details when available.
+Thumbnail scores use the larger of the on-card and cached counts when both
+are available.
+
+### Try a different comparison for one video
+
+On the watch page click **Explore history** above the chart. **Load older**
+scans about 60 more uploads per click, in whole pages. For a time window,
+choose the last 30, 90 or 365 days or select **Custom dates**. Both dates are
+included. The chart shows its own score, peer count and median. The main
+score, saved scores and feed settings stay unchanged. **Collapse** restores
+the compact chart. Leaving the video discards the extra history.
+
+The first search starts a fresh channel list. Each action reads up to eight
+pages and reuses them on this watch page. When a range is partial, use
+**Continue search**. Publication dates come from video details at the
+boundaries, assuming YouTube lists uploads newest first. If a date cannot be
+verified, the previous chart stays visible. Bars represent current view counts
+of uploads published in that window. They cannot show how many views arrived
+during it.
+
+Run `node test/history.js` for offline comparison checks and
+`node test/check.js` for parsing, scoring and live YouTube checks.
 
 ## Known limits
 

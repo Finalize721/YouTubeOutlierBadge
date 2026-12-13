@@ -43,13 +43,14 @@ var OBScore = (function () {
     }
   }
 
-  function slim(items) {
+  function comparisonItems(items, isShort) {
     var out = [];
     for (var i = 0; i < items.length; i++) {
       var v = items[i];
       /* Üyelere özel videoların izlenmesi dışarıya hiç verilmiyor: ne
        * baseline'a girerler ne de puanlanabilirler. */
-      if (v.membersOnly || !v.views) continue;
+      if (v.membersOnly || !v.views || v.wasLive || v.isLive) continue;
+      if (!isShort && v.isShort) continue;
       out.push({
         id: v.videoId,
         views: v.views,
@@ -63,27 +64,21 @@ var OBScore = (function () {
     return out;
   }
 
-  function fetchVideos(channelId, size) {
-    return OBTube.channelTab(channelId, "videos", size).then(function (items) {
-      /* Bitmiş canlı yayınlar Videos sekmesinde de listelenir; izlenmeleri
-       * normal videolarla aynı havuzda ölçülemez. */
-      return slim(items.filter(function (v) { return !v.wasLive && !v.isLive; }));
+  function fetchPool(channelId, size, isShort) {
+    return OBTube.channelTab(channelId, isShort ? "shorts" : "videos", size).then(function (items) {
+      return comparisonItems(items, isShort);
     });
-  }
-
-  function fetchShorts(channelId, size) {
-    return OBTube.channelTab(channelId, "shorts", size).then(slim);
   }
 
   /* Kanalın baseline'ını döndürür; önbellekte varsa oradan.
    * Shorts havuzu sadece bir Shorts puanlanacaksa çekilir: ana sayfadaki
    * kartların çoğu normal video ve bu, kanal başına isteği yarıya indirir. */
   function baseline(channelId, needShorts) {
-    var key = channelId + (needShorts ? ":s" : "");
-    if (inflight[key]) return inflight[key];
+    return OBStore.settings().then(function (s) {
+      var key = [channelId, needShorts, s.baselineSize, s.ttlHours].join(":");
+      if (inflight[key]) return inflight[key];
 
-    var promise = OBStore.settings().then(function (s) {
-      return OBStore.readBaseline(channelId, s.baselineSize, s.ttlHours).then(function (cached) {
+      var promise = OBStore.readBaseline(channelId, s.baselineSize, s.ttlHours).then(function (cached) {
         if (cached && (!needShorts || cached.short)) return cached;
 
         return schedule(function () {
@@ -91,10 +86,10 @@ var OBScore = (function () {
           if (cached) {
             jobs.push(Promise.resolve(cached.video));
           } else {
-            jobs.push(fetchVideos(channelId, s.baselineSize).catch(function () { return []; }));
+            jobs.push(fetchPool(channelId, s.baselineSize, false).catch(function () { return []; }));
           }
           jobs.push(needShorts
-            ? fetchShorts(channelId, s.baselineSize).catch(function () { return []; })
+            ? fetchPool(channelId, s.baselineSize, true).catch(function () { return []; })
             : Promise.resolve(cached ? cached.short : null));
 
           return Promise.all(jobs).then(function (res) {
@@ -110,11 +105,11 @@ var OBScore = (function () {
           });
         });
       });
-    });
 
-    inflight[key] = promise;
-    promise.catch(function () {}).then(function () { delete inflight[key]; });
-    return promise;
+      inflight[key] = promise;
+      promise.catch(function () {}).then(function () { delete inflight[key]; });
+      return promise;
+    });
   }
 
   /* Videoyu kendi türündeki havuza göre puanlar, kendisini havuzdan çıkararak:
@@ -157,6 +152,7 @@ var OBScore = (function () {
   return {
     MIN_SAMPLE: MIN_SAMPLE,
     baseline: baseline,
+    comparisonItems: comparisonItems,
     score: score,
     lookupViews: lookupViews
   };

@@ -14,7 +14,6 @@
     ["enabled", "checkbox"],
     ["scoreShorts", "checkbox"],
     ["showPanel", "checkbox"],
-    ["baselineSize", "number"],
     ["minScore", "number"],
     ["ttlHours", "number"],
     ["language", "text"]
@@ -31,9 +30,18 @@
 
   /* Seçenek metinleri dile göre değiştiği için HTML'de değil burada üretilir. */
   function buildOptions() {
-    var sizes = $("baselineSize");
-    sizes.textContent = "";
-    [15, 30, 60, 90].forEach(function (n) { option(sizes, n, T.t("optLastN", n)); });
+    var size = $("baselineSize");
+    size.min = OBStore.MIN_SIZE;
+    size.max = OBStore.MAX_SIZE;
+    $("baselineHint").textContent = T.t("baselineHint", size.min, size.max);
+    $("sizePresets").textContent = "";
+    [15, 30, 60, 90, 120, OBStore.MAX_SIZE].forEach(function (n) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = n;
+      btn.addEventListener("click", function () { saveSize(n); });
+      $("sizePresets").appendChild(btn);
+    });
 
     var scores = $("minScore");
     scores.textContent = "";
@@ -61,7 +69,20 @@
     }
   }
 
+  function showSize(n) {
+    $("baselineSize").value = n;
+    $("applySize").hidden = true;
+    $("sizePresets").querySelectorAll("button").forEach(function (btn) {
+      btn.setAttribute("aria-pressed", String(Number(btn.textContent) === n));
+    });
+  }
+
+  function saveSize(n) {
+    OBStore.saveSettings({ baselineSize: n }).then(function () { showSize(n); });
+  }
+
   function fillValues(s) {
+    showSize(s.baselineSize);
     FIELDS.forEach(function (f) {
       var node = $(f[0]);
       if (f[1] === "checkbox") node.checked = !!s[f[0]];
@@ -132,6 +153,12 @@
   }
 
   function bind() {
+    $("baselineSize").addEventListener("input", function () { $("applySize").hidden = false; });
+    $("comparison").addEventListener("submit", function (event) {
+      event.preventDefault();
+      saveSize($("baselineSize").valueAsNumber);
+    });
+
     FIELDS.forEach(function (f) {
       $(f[0]).addEventListener("change", function () {
         var node = $(f[0]);

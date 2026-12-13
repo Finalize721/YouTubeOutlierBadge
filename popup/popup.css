@@ -21,7 +21,7 @@ h1 {
   padding: 5px 0;
 }
 
-select {
+select, input[type="number"] {
   background: #303134;
   color: #eee;
   border: 1px solid #4a4a4a;
@@ -41,6 +41,21 @@ button {
 }
 
 button:hover { background: #3c4043; }
+
+#comparison {
+  margin: 5px 0;
+  padding: 5px 0 9px;
+  border-block: 1px solid #3c4043;
+}
+
+#baselineSize { width: 52px; margin-left: auto; }
+#sizePresets { display: flex; gap: 5px; }
+#sizePresets button { flex: 1; padding: 3px; }
+#sizePresets [aria-pressed="true"], #applySize {
+  color: #172338;
+  background: #a8c7fa;
+}
+#comparison .note { margin-top: 5px; }
 
 .wide { width: 100%; margin-top: 8px; }
 

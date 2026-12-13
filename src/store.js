@@ -11,9 +11,11 @@ var OBStore = (function () {
   var api = (typeof browser !== "undefined" ? browser : chrome);
   var local = api.storage.local;
 
-  /* 2: baseline videolarına başlık eklendi (panelin grafik ipuçları için). */
-  var CACHE_VERSION = 2;
+  /* Discard empty Shorts pools cached before secondRow view counts were supported. */
+  var CACHE_VERSION = 4;
   var MAX_CHANNELS = 400;   /* aşılınca en eski baseline'lar silinir */
+  var MIN_SIZE = 4;   // Three peers plus the video itself.
+  var MAX_SIZE = 180;
 
   var DEFAULTS = {
     enabled: true,
@@ -36,17 +38,30 @@ var OBStore = (function () {
     return local.set(obj);
   }
 
+  function readSettings(value) {
+    var s = Object.assign({}, DEFAULTS, value || {});
+    if (!Number.isInteger(s.baselineSize) || s.baselineSize < MIN_SIZE || s.baselineSize > MAX_SIZE) {
+      s.baselineSize = DEFAULTS.baselineSize;
+    }
+    return s;
+  }
+
+  // The popup, library and each open YouTube tab have separate memory caches.
+  api.storage.onChanged.addListener(function (changes, area) {
+    if (area === "local" && changes.settings) settingsCache = readSettings(changes.settings.newValue);
+  });
+
   function settings() {
     if (settingsCache) return Promise.resolve(settingsCache);
     return get("settings").then(function (r) {
-      settingsCache = Object.assign({}, DEFAULTS, r.settings || {});
+      if (!settingsCache) settingsCache = readSettings(r.settings);
       return settingsCache;
     });
   }
 
   function saveSettings(patch) {
     return settings().then(function (s) {
-      settingsCache = Object.assign({}, s, patch);
+      settingsCache = readSettings(Object.assign({}, s, patch));
       return set({ settings: settingsCache });
     });
   }
@@ -70,6 +85,7 @@ var OBStore = (function () {
   }
 
   function writeBaseline(channelId, blob) {
+    if (settingsCache && settingsCache.baselineSize !== blob.size) return Promise.resolve();
     var key = baselineKey(channelId);
     mem[key] = blob;
     var payload = {};
@@ -183,6 +199,8 @@ var OBStore = (function () {
   }
 
   return {
+    MIN_SIZE: MIN_SIZE,
+    MAX_SIZE: MAX_SIZE,
     DEFAULTS: DEFAULTS,
     CACHE_VERSION: CACHE_VERSION,
     settings: settings,
