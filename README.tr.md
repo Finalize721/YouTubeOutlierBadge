@@ -56,9 +56,14 @@ kalır. Panelde kullanılan gerçek sayı görünür.
 
 ### Tek videoya özel karşılaştırma
 
-İzleme sayfasında grafiğin üstündeki **Geçmişi incele**'ye tıklayın. **Daha eski
-videoları yükle** her tıklamada yaklaşık 60 yüklemeyi daha tarar. Son 30, 90
-veya 365 günü seçebilir ya da **Tarih seç** ile iki uç da dahil bir aralık
+İzleme sayfasında skorun yanındaki **Geçmişi incele**'ye tıklayın. Grafik
+varsayılan olarak kapalıdır. Her videoda açılması için araç çubuğundan
+**Grafiği varsayılan olarak aç** seçeneğini etkinleştirin. Grafik kapalıyken
+de skor normal örneklemle hesaplanır. **Grafiği gizle** çubukları kaldırır ve
+videodan ayrılana kadar seçiminizi korur.
+
+**Daha eski videoları yükle** her tıklamada yaklaşık 60 yüklemeyi daha tarar.
+Son 30, 90 veya 365 günü seçebilir ya da **Tarih seç** ile iki uç da dahil bir aralık
 belirleyebilirsiniz. Grafiğin skoru ve medyanı ana skoru, kayıtlı skorları
 veya ayarları değiştirmez. Videodan ayrılınca ek veriler silinir.
 

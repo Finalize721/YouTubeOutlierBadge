@@ -352,6 +352,7 @@
       panelState = { kind: "data", data: {
         videoId: videoId,
         channelId: details.channelId,
+        openChart: settings.openChart,
         publishedText: details.publishedText,
         title: details.title || "",
         channel: details.channel || "",
@@ -465,7 +466,14 @@
       }
     }, { rootMargin: "300px 0px" });
 
-    new MutationObserver(scheduleScan).observe(document.body, { childList: true, subtree: true });
+    new MutationObserver(function (changes) {
+      if (scanTimer) return;
+      // Hovering bars updates the tooltip. Only changes outside the panel
+      // can add video cards or move the panel's anchor.
+      var panel = document.getElementById("ob-panel");
+      if (panel && changes.every(function (change) { return panel.contains(change.target); })) return;
+      scheduleScan();
+    }).observe(document.body, { childList: true, subtree: true });
     window.addEventListener("yt-navigate-finish", function () {
       scheduleScan();
       updatePanel();

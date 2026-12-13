@@ -14,6 +14,7 @@
     ["enabled", "checkbox"],
     ["scoreShorts", "checkbox"],
     ["showPanel", "checkbox"],
+    ["openChart", "checkbox"],
     ["minScore", "number"],
     ["ttlHours", "number"],
     ["language", "text"]
@@ -82,6 +83,7 @@
   }
 
   function fillValues(s) {
+    $("openChart").disabled = !s.showPanel;
     showSize(s.baselineSize);
     FIELDS.forEach(function (f) {
       var node = $(f[0]);
@@ -162,6 +164,7 @@
     FIELDS.forEach(function (f) {
       $(f[0]).addEventListener("change", function () {
         var node = $(f[0]);
+        if (f[0] === "showPanel") $("openChart").disabled = !node.checked;
         var patch = {};
         patch[f[0]] = f[1] === "checkbox" ? node.checked
           : f[1] === "number" ? parseFloat(node.value) : node.value;

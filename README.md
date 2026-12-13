@@ -62,12 +62,16 @@ are available.
 
 ### Try a different comparison for one video
 
-On the watch page click **Explore history** above the chart. **Load older**
-scans about 60 more uploads per click, in whole pages. For a time window,
-choose the last 30, 90 or 365 days or select **Custom dates**. Both dates are
-included. The chart shows its own score, peer count and median. The main
-score, saved scores and feed settings stay unchanged. **Collapse** restores
-the compact chart. Leaving the video discards the extra history.
+Click **Explore history** next to the watch-page score to build the chart.
+It starts closed unless you enable **Open chart by default** in the popup.
+The score still uses the normal channel sample while the chart is closed.
+
+**Load older** scans about 60 more uploads per click, in whole pages.
+For a time window, choose the last 30, 90 or 365 days or select
+**Custom dates**. Both dates are included. The chart shows its own score,
+peer count and median. The main score, saved scores and feed settings stay
+unchanged. **Hide chart** removes
+the bars and keeps your selection until you leave the video.
 
 The first search starts a fresh channel list. Each action reads up to eight
 pages and reuses them on this watch page. When a range is partial, use

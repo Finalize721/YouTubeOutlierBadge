@@ -53,9 +53,11 @@ async function baseline() {
     return Array.from({ length: 200 }, (_, i) => video(i));
   });
   assert.equal((await ctx.OBStore.settings()).baselineSize, 30);
+  assert.equal((await ctx.OBStore.settings()).openChart, false);
   const old = ctx.OBScore.baseline("channel", false);
   await new Promise(resolve => setImmediate(resolve));
-  await ctx.local.set({ settings: { baselineSize: 47 } });
+  await ctx.local.set({ settings: { baselineSize: 47, openChart: true } });
+  assert.equal((await ctx.OBStore.settings()).openChart, true);
   const result = await ctx.OBScore.baseline("channel", false);
   assert.equal(result.video.length, 47);
   release();

@@ -24,6 +24,7 @@ var OBStore = (function () {
     minScore: 0,            /* altındaki skorlar rozet basmaz (0 = hepsi) */
     scoreShorts: true,
     showPanel: true,
+    openChart: false,
     language: "auto"        /* auto | tr | en */
   };
 

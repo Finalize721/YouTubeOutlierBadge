@@ -52,54 +52,65 @@ var OBPanel = (function () {
     var tip = el("div", "ob-tip");
     tip.hidden = true;
 
+    function description(item) {
+      var meta = [T.t("tipViews", P.humanCount(item.views))];
+      if (item.age != null) meta.push(agoText(item.age));
+      if (item.id === videoId) meta.push(T.t("tipThisVideo"));
+      return meta.join(" · ");
+    }
+
     items.forEach(function (item, index) {
       var slot = el("a", "ob-slot");
       slot.href = "https://www.youtube.com/watch?v=" + encodeURIComponent(item.id);
       slot.target = "_blank";
       slot.rel = "noopener";
       slot.tabIndex = index === items.length - 1 ? 0 : -1;
-      var meta = [T.t("tipViews", P.humanCount(item.views))];
-      if (item.age != null) meta.push(agoText(item.age));
-      if (item.id === videoId) meta.push(T.t("tipThisVideo"));
-      slot.setAttribute("aria-label", [item.title].concat(meta).join(" · "));
+      slot.dataset.index = index;
+      slot.setAttribute("aria-label", [item.title, description(item)].join(" · "));
       var bar = el("div", "ob-bar" + (item.id === videoId ? " ob-bar-self" : ""));
       bar.style.height = Math.max(1, (item.views / max) * 100).toFixed(2) + "%";
       slot.appendChild(bar);
 
-      function showTip() {
-        tip.textContent = "";
-        if (item.title) tip.appendChild(el("div", "ob-tip-title", item.title));
-        tip.appendChild(el("div", "ob-tip-meta", meta.join(" · ")));
-        tip.hidden = false;
-        /* Balon grafiğin içinde kalmalı. Genişliği içeriğe göre değiştiği için
-         * sabit bir paya göre değil, görünür hale geldikten sonra ölçülen
-         * gerçek genişliğe göre sıkıştırılıyor: kenardaki çubuklarda balon
-         * ortalanmak yerine grafiğin kenarına yaslanır. */
-        var center = slot.offsetLeft + slot.offsetWidth / 2 - viewport.scrollLeft;
-        /* Ölçümden önce sola yaslanıyor: absolute kutunun genişliği kalan
-         * alana göre daraldığı için, önceki hover'dan kalan left değeriyle
-         * ölçmek balonu olduğundan dar gösterirdi. */
-        tip.style.left = "0px";
-        var width = tip.offsetWidth;
-        var maxLeft = Math.max(0, viewport.clientWidth - width);
-        tip.style.left = Math.min(Math.max(center - width / 2, 0), maxLeft) + "px";
-      }
-      slot.addEventListener("mouseenter", showTip);
-      slot.addEventListener("focus", showTip);
-      slot.addEventListener("blur", function () { tip.hidden = true; });
-      slot.addEventListener("keydown", function (event) {
-        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-        event.preventDefault();
-        event.stopPropagation();
-        var next = event.key === "ArrowLeft" ? slot.previousElementSibling : slot.nextElementSibling;
-        if (!next || !next.classList.contains("ob-slot")) return;
-        slot.tabIndex = -1;
-        next.tabIndex = 0;
-        next.focus();
-      });
       chart.appendChild(slot);
     });
 
+    // Large comparisons share one set of pointer and keyboard handlers.
+    function showTip(event) {
+      var slot = event.target.closest(".ob-slot");
+      if (!slot || (event.type === "mouseover" && slot.contains(event.relatedTarget))) return;
+      var item = items[slot.dataset.index];
+      tip.textContent = "";
+      if (item.title) tip.appendChild(el("div", "ob-tip-title", item.title));
+      tip.appendChild(el("div", "ob-tip-meta", description(item)));
+      tip.hidden = false;
+      /* Balon grafiğin içinde kalmalı. Genişliği içeriğe göre değiştiği için
+       * sabit bir paya göre değil, görünür hale geldikten sonra ölçülen
+       * gerçek genişliğe göre sıkıştırılıyor: kenardaki çubuklarda balon
+       * ortalanmak yerine grafiğin kenarına yaslanır. */
+      var center = slot.offsetLeft + slot.offsetWidth / 2 - viewport.scrollLeft;
+      /* Ölçümden önce sola yaslanıyor: absolute kutunun genişliği kalan
+       * alana göre daraldığı için, önceki hover'dan kalan left değeriyle
+       * ölçmek balonu olduğundan dar gösterirdi. */
+      tip.style.left = "0px";
+      var width = tip.offsetWidth;
+      var maxLeft = Math.max(0, viewport.clientWidth - width);
+      tip.style.left = Math.min(Math.max(center - width / 2, 0), maxLeft) + "px";
+    }
+    chart.addEventListener("mouseover", showTip);
+    chart.addEventListener("focusin", showTip);
+    chart.addEventListener("focusout", function () { tip.hidden = true; });
+    chart.addEventListener("keydown", function (event) {
+      var slot = event.target.closest(".ob-slot");
+      if (!slot) return;
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      event.preventDefault();
+      event.stopPropagation();
+      var next = event.key === "ArrowLeft" ? slot.previousElementSibling : slot.nextElementSibling;
+      if (!next || !next.classList.contains("ob-slot")) return;
+      slot.tabIndex = -1;
+      next.tabIndex = 0;
+      next.focus();
+    });
     chart.addEventListener("mouseleave", function () { tip.hidden = true; });
     viewport.addEventListener("scroll", function () {
       if (!chart.contains(document.activeElement)) tip.hidden = true;
@@ -120,15 +131,8 @@ var OBPanel = (function () {
 
   function historySection(data, pool) {
     var section = el("div", "ob-history");
-    var heading = el("div", "ob-section-title");
-    var title = el("span", null, T.t("panelDistTitle"));
-    var toggle = el("button", "ob-action", T.t("explore"));
-    toggle.type = "button";
-    toggle.setAttribute("aria-expanded", "false");
-    heading.append(title, toggle);
-
+    var heading = el("div", "ob-section-title", T.t("historyTitle"));
     var controls = el("div", "ob-controls");
-    controls.hidden = true;
     var presets = el("div", "ob-presets");
     var form = el("form", "ob-dates");
     form.hidden = true;
@@ -214,7 +218,7 @@ var OBPanel = (function () {
       status.textContent = T.t("historyLoading");
       var fields = controls.querySelectorAll("button, input");
       fields.forEach(function (node) { node.disabled = true; });
-      function active() { return !controls.hidden && section.isConnected; }
+      function active() { return section.isConnected; }
       try {
         var result = await history.load(dates, active);
         if (active()) select(key, dates, result);
@@ -227,50 +231,47 @@ var OBPanel = (function () {
     }
 
     function draw() {
-      var expanded = !controls.hidden;
-      var items = expanded ? selection.items : pool;
+      var items = selection.items;
       var result = OBScore.score(data.videoId, data.views, data.isShort,
         data.isShort ? { short: items } : { video: items });
-      section.classList.toggle("ob-expanded", expanded);
-      toggle.setAttribute("aria-expanded", String(expanded));
-      toggle.textContent = T.t(expanded ? "collapse" : "explore");
-      title.textContent = T.t(expanded ? "historyTitle" : "panelDistTitle");
 
-      if (expanded) {
-        Object.keys(buttons).forEach(function (key) {
-          if (key !== "older") buttons[key].setAttribute("aria-pressed", String(key === selected));
-        });
-        older.hidden = !selection.more;
-        older.textContent = T.t(range ? "continueRange" : "loadOlder");
-        summary.textContent = "";
-        if (result.score != null) {
-          summary.appendChild(el("span", "ob-chip " + P.scoreTone(result.score), P.scoreLabel(result.score)));
-          summary.appendChild(el("strong", null, T.t("historyMedian", P.humanCount(result.median), result.sample)));
-        } else {
-          summary.appendChild(el("strong", null, T.t("historySmall", result.sample, OBScore.MIN_SAMPLE)));
-        }
-        if (range) summary.appendChild(el("span", null, range.from + " – " + range.to));
-        summary.appendChild(el("span", null, T.t("historyOnly")));
-        status.textContent = range && selection.more ? T.t("historyPartial")
-          : !range && !selection.more ? T.t("historyEnd") : "";
+      Object.keys(buttons).forEach(function (key) {
+        if (key !== "older") buttons[key].setAttribute("aria-pressed", String(key === selected));
+      });
+      older.hidden = !selection.more;
+      older.textContent = T.t(range ? "continueRange" : "loadOlder");
+      summary.textContent = "";
+      if (result.score != null) {
+        summary.appendChild(el("span", "ob-chip " + P.scoreTone(result.score), P.scoreLabel(result.score)));
+        summary.appendChild(el("strong", null, T.t("historyMedian", P.humanCount(result.median), result.sample)));
+      } else {
+        summary.appendChild(el("strong", null, T.t("historySmall", result.sample, OBScore.MIN_SAMPLE)));
       }
+      if (range) summary.appendChild(el("span", null, range.from + " – " + range.to));
+      summary.appendChild(el("span", null, T.t("historyOnly")));
+      status.textContent = range && selection.more ? T.t("historyPartial")
+        : !range && !selection.more ? T.t("historyEnd") : "";
       plot.textContent = "";
       if (!items.length) {
-        if (expanded) plot.appendChild(el("div", "ob-note", T.t("historyEmpty")));
+        plot.appendChild(el("div", "ob-note", T.t("historyEmpty")));
         return;
       }
       plot.appendChild(distribution(items, data.videoId, result.median));
-      // The first render runs just before the panel is attached to the page.
       var viewport = plot.querySelector(".ob-viewport");
-      requestAnimationFrame(function () { viewport.scrollLeft = viewport.scrollWidth; });
+      viewport.scrollLeft = viewport.scrollWidth;
     }
 
-    toggle.addEventListener("click", function () {
-      controls.hidden = !controls.hidden;
-      draw();
-    });
-    draw();
-    return section;
+    return {
+      show: function (panel) {
+        panel.appendChild(section);
+        if (!plot.firstChild) draw();
+      },
+      hide: function () {
+        section.remove();
+        // Keep the selection for this video but release the bars and tooltip.
+        plot.textContent = "";
+      }
+    };
   }
 
   function row(label, value) {
@@ -379,7 +380,13 @@ var OBPanel = (function () {
       head.appendChild(el("span", "ob-chip " + P.scoreTone(data.score), P.scoreLabel(data.score)));
       head.appendChild(el("span", "ob-head-text", T.t("panelHead")));
     }
-    head.appendChild(saveButton(data));
+    var toggle = el("button", "ob-action ob-history-toggle");
+    toggle.type = "button";
+    toggle.addEventListener("click", function () {
+      data.openChart = !data.openChart;
+      updateChart();
+    });
+    head.append(toggle, saveButton(data));
     panel.appendChild(head);
 
     var unit = T.t(data.isShort ? "unitShorts" : "unitVideos");
@@ -397,10 +404,22 @@ var OBPanel = (function () {
     }
     panel.appendChild(body);
 
-    var pool = (data.isShort ? data.blob.short : data.blob.video) || [];
-    // Keep the current selection when YouTube replaces the metadata block.
-    if (!data.historySection) data.historySection = historySection(data, pool);
-    panel.appendChild(data.historySection);
+    // Only the toggle exists until the chart is opened. YouTube can replace
+    // the metadata block, so keep the open state on this video's panel data.
+    function updateChart() {
+      toggle.setAttribute("aria-expanded", String(!!data.openChart));
+      toggle.textContent = T.t(data.openChart ? "collapse" : "explore");
+      if (data.openChart) {
+        if (!data.historySection) {
+          var pool = (data.isShort ? data.blob.short : data.blob.video) || [];
+          data.historySection = historySection(data, pool);
+        }
+        data.historySection.show(panel);
+      } else if (data.historySection) {
+        data.historySection.hide();
+      }
+    }
+    updateChart();
   }
 
   return { render: render, renderLoading: renderLoading, renderError: renderError, remove: remove, placed: placed };
