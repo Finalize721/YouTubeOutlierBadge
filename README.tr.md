@@ -73,6 +73,26 @@ eskiye sıralandığı varsayılır. Sınırdaki yayın tarihleri video ayrınt�
 doğrulanamazsa önceki grafik korunur. Çubuklar seçilen tarihlerde yayımlanan
 videoların bugünkü toplam izlenmesini gösterir.
 
+### İzlemediğiniz videoları bulma
+
+**Geçmişi incele** bölümünde **İzlenenleri soluk göster** seçeneğini açın ve
+kaydırıcıyla %1 ile %100 arasında bir eşik belirleyin. Varsayılan eşik
+%90'dır. Eşiğe ulaşan çubuklar soluklaşır ve tıklanabilir kalır. İlerleme
+bilgisini görmek için çubuğun üzerine gelin veya klavyeyle odaklanın.
+Çubuk yükseklikleri, skorlar ve karşılaştırma grubu değişmez.
+
+Grafik, kaç videonun ilerlemesinin bilindiğini gösterir. Eklenti YouTube'un
+küçük resimlerdeki kırmızı çubuklarını ve oynatıcıda izlenen bölümleri
+kullanır. İzleme geçmişinizin tamamına erişemez. **Kanalın yüklemelerini aç**
+bağlantısıyla eski videolara göz attığınızda grafikteki bilgiler güncellenir.
+İlerlemesi bilinmeyen videolar soluklaştırılmaz.
+
+Seçenek varsayılan olarak kapalıdır. Açıkken video kimlikleri ve görülen en
+yüksek yüzdeler tarayıcı profilinde yerel olarak saklanır. Aynı profildeki
+YouTube hesapları bu verileri paylaşır. Gizli pencerelerde çalışmaz ve ek
+istek göndermez. Seçeneği kapatmak kaydı durdurur. Kayıtları silmek için
+**İzleme bilgileri** altında **Kapat ve kayıtlı ilerlemeyi sil**'i seçin.
+
 ### Grafikteki video başlıklarının dili
 
 Araç çubuğundaki **Grafik başlıkları** ayarı varsayılan olarak **YouTube dili**
@@ -86,7 +106,7 @@ video kimliklerine göre eşleştirilir. Eşleşme yoksa önceki başlık korunu
 Sonuçlar geçerli sekmede önbelleğe alınır. İngilizce seçilirse ek istek
 gönderilmez. Başlık dili izlenmeleri, yayın tarihlerini ve skorları etkilemez.
 
-Çevrimdışı karşılaştırma testleri için `node test/history.js`, ayrıştırma,
+Çevrimdışı testler için `node test/history.js` ve `node test/progress.js`, ayrıştırma,
 skor ve canlı YouTube testleri için `node test/check.js` komutunu çalıştırın.
 
 ## Bilinen sınırlar

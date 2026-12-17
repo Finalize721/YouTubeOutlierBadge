@@ -28,6 +28,7 @@
         "src/menu.js",
         "src/badge.js",
         "src/history.js",
+        "src/progress.js",
         "src/panel.js",
         "src/content.js"
       ],

@@ -81,6 +81,26 @@ verified, the previous chart stays visible. Bars represent current view counts
 of uploads published in that window. They cannot show how many views arrived
 during it.
 
+### Find videos you haven't watched
+
+In **Explore history**, enable **Dim watched videos** and set the slider
+from 1% to 100%. The default threshold is 90%. Videos at or above it turn
+gray and remain clickable. Hover over a bar or focus it to see known progress.
+The filter leaves bar heights, scores and the comparison sample unchanged.
+
+The chart shows how many videos have known progress. The extension sees the
+red progress bars YouTube displays on thumbnails and measures the portions
+played in the current player. It cannot retrieve your full watch history.
+Use **Open channel uploads** and scroll through older videos to pick up more
+thumbnail indicators. The chart updates across tabs. Videos with unknown
+progress stay bright.
+
+The filter starts off. While enabled, it saves video IDs and the highest
+observed percentage in local extension storage, shared across YouTube accounts
+in the same browser profile. It skips private windows and makes no extra
+requests. Unchecking the box pauses tracking. To erase these records, open
+**How it works** and choose **Turn off and clear saved progress**.
+
 ### Choose the language of chart titles
 
 The popup's **Chart titles** setting defaults to **Match YouTube**. It uses
@@ -94,7 +114,7 @@ by video ID. Missing titles keep the original label. Recent results are cached
 in the current tab. Choosing English skips these extra requests. The title
 language never changes view counts, publication dates or scores.
 
-Run `node test/history.js` for offline comparison checks and
+Run `node test/history.js` and `node test/progress.js` for offline checks and
 `node test/check.js` for parsing, scoring and live YouTube checks.
 
 ## Known limits

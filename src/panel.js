@@ -52,24 +52,33 @@ var OBPanel = (function () {
     tip.hidden = true;
     var slots = [];
     var titles = items.map(function (item) { return item.title; });
+    var progressLabels = [];
     var hovered = null;
 
-    function description(item) {
+    function description(index) {
+      var item = items[index];
       var meta = [T.t("tipViews", P.humanCount(item.views))];
       if (item.age != null) meta.push(agoText(item.age));
       if (item.id === videoId) meta.push(T.t("tipThisVideo"));
+      if (progressLabels[index]) meta.push(progressLabels[index]);
       return meta.join(" · ");
     }
 
+    function updateLabel(index) {
+      var slot = slots[index];
+      slot.setAttribute("aria-label", [titles[index], description(index)].join(" · "));
+      if (slot === hovered && !tip.hidden) renderTip(slot);
+    }
+
     items.forEach(function (item, index) {
-      var slot = el("a", "ob-slot");
+      var slot = el("a", "ob-slot" + (item.id === videoId ? " ob-current" : ""));
       slot.href = "https://www.youtube.com/watch?v=" + encodeURIComponent(item.id);
       slot.target = "_blank";
       slot.rel = "noopener";
       slot.tabIndex = index === items.length - 1 ? 0 : -1;
       slot.dataset.index = index;
-      slot.setAttribute("aria-label", [item.title, description(item)].join(" · "));
       slots.push(slot);
+      updateLabel(index);
       var bar = el("div", "ob-bar" + (item.id === videoId ? " ob-bar-self" : ""));
       bar.style.height = Math.max(1, (item.views / max) * 100).toFixed(2) + "%";
       slot.appendChild(bar);
@@ -86,11 +95,10 @@ var OBPanel = (function () {
 
     function renderTip(slot) {
       hovered = slot;
-      var item = items[slot.dataset.index];
       var title = titles[slot.dataset.index];
       tip.textContent = "";
       if (title) tip.appendChild(el("div", "ob-tip-title", title));
-      tip.appendChild(el("div", "ob-tip-meta", description(item)));
+      tip.appendChild(el("div", "ob-tip-meta", description(slot.dataset.index)));
       tip.hidden = false;
       /* Balon grafiğin içinde kalmalı. Genişliği içeriğe göre değiştiği için
        * sabit bir paya göre değil, görünür hale geldikten sonra ölçülen
@@ -137,14 +145,130 @@ var OBPanel = (function () {
     wrap.appendChild(legend);
     return {
       element: wrap,
+      setProgress: function (values, threshold) {
+        if (!values && !chart.classList.contains("ob-filtering")) return 0;
+        var dimmed = 0;
+        chart.classList.toggle("ob-filtering", !!values);
+        items.forEach(function (item, i) {
+          var percent = values && values.get(item.id);
+          var watched = percent >= threshold;
+          if (watched) dimmed++;
+          var label = percent ? T.t(watched ? "tipWatched" : "tipProgress", percent) : "";
+          if ((progressLabels[i] || "") === label) return;
+          progressLabels[i] = label;
+          slots[i].classList.toggle("ob-watched", watched);
+          updateLabel(i);
+        });
+        return dimmed;
+      },
       setTitles: function (localized) {
         items.forEach(function (item, i) {
           var title = localized.get(item.id) || item.title;
           if (titles[i] === title) return;
           titles[i] = title;
-          slots[i].setAttribute("aria-label", [title, description(item)].join(" · "));
-          if (slots[i] === hovered && !tip.hidden) renderTip(hovered);
+          updateLabel(i);
         });
+      }
+    };
+  }
+
+  function watchFilter(data) {
+    var row = el("div", "ob-filter");
+    row.hidden = !OBProgress.available;
+    var label = el("label");
+    var toggle = el("input");
+    toggle.type = "checkbox";
+    label.append(toggle, T.t("dimWatched"));
+    var level = el("label", "ob-level", T.t("watchedThreshold"));
+    var slider = el("input");
+    slider.type = "range";
+    slider.min = 1;
+    slider.max = 100;
+    var value = el("span");
+    level.append(slider, value);
+    var count = el("span", "ob-coverage");
+    var help = el("details");
+    var channel = el("a", null, T.t("progressChannel"));
+    channel.href = "https://www.youtube.com/channel/" + encodeURIComponent(data.channelId) +
+      (data.isShort ? "/shorts" : "/videos");
+    channel.target = "_blank";
+    channel.rel = "noopener";
+    var clear = el("button", "ob-action", T.t("progressClear"));
+    clear.type = "button";
+    help.append(el("summary", null, T.t("progressAbout")), el("span", null, T.t("progressHelp")), " ", clear);
+    row.append(label, level, count, channel, help);
+
+    var chart = null, ids = new Set(), values = null;
+    function paint() {
+      var percent = Number(slider.value);
+      value.textContent = percent + "%";
+      slider.setAttribute("aria-valuetext", value.textContent);
+      if (!chart) return;
+      var dimmed = chart.setProgress(values, percent);
+      count.textContent = values ? T.t("progressCount", dimmed, values.size, ids.size) : "";
+      channel.hidden = !values || values.size === ids.size;
+    }
+
+    function refresh() {
+      toggle.checked = OBProgress.enabled;
+      level.hidden = count.hidden = !toggle.checked;
+      slider.value = OBProgress.threshold;
+      if (!toggle.checked) values = null;
+      if (toggle.checked && chart && !values) {
+        // A new selection, collapse or switch-off invalidates this read.
+        var current = values = new Map();
+        OBProgress.read(Array.from(ids)).then(function (saved) {
+          if (values !== current) return;
+          saved.forEach(function (percent, id) {
+            if (!values.has(id)) values.set(id, percent);
+          });
+          paint();
+        }).catch(function () {
+          if (values === current) count.textContent = T.t("progressError");
+        });
+      }
+      paint();
+    }
+
+    toggle.addEventListener("change", function () {
+      OBStore.saveSettings({ dimWatched: toggle.checked });
+    });
+    slider.addEventListener("input", paint);
+    slider.addEventListener("change", function () {
+      OBStore.saveSettings({ watchedPercent: Number(slider.value) });
+    });
+    clear.addEventListener("click", async function () {
+      clear.disabled = true;
+      try {
+        await OBProgress.clear();
+        help.open = false;
+        toggle.focus();
+      } catch (err) {
+        clear.textContent = T.t("progressError");
+      } finally {
+        clear.disabled = false;
+      }
+    });
+
+    return {
+      element: row,
+      attach: function (next, items) {
+        chart = next;
+        ids = new Set(items.map(function (item) { return item.id; }));
+        values = null;
+        if (chart) refresh();
+      },
+      refresh: refresh,
+      update: function (changes) {
+        if (!values) return;
+        var changed = false;
+        OBProgress.changes(changes).forEach(function (percent, id) {
+          if (!ids.has(id)) return;
+          if (percent) values.set(id, percent);
+          else values.delete(id);
+          changed = true;
+        });
+        if (changed) paint();
       }
     };
   }
@@ -160,8 +284,9 @@ var OBPanel = (function () {
     var status = el("div", "ob-status");
     status.setAttribute("role", "status");
     var plot = el("div");
+    var filter = watchFilter(data);
     controls.append(presets, form, summary, status);
-    section.append(heading, controls, plot);
+    section.append(heading, controls, filter.element, plot);
 
     var history = OBHistory.create(data);
     var selection = { items: pool, more: true };
@@ -285,10 +410,14 @@ var OBPanel = (function () {
       plot.textContent = "";
       chart = null;
       if (!items.length) {
+        filter.attach(null, []);
+        filter.element.hidden = true;
         plot.appendChild(el("div", "ob-note", T.t("historyEmpty")));
         return;
       }
       chart = distribution(items, data.videoId, result.median);
+      filter.element.hidden = !OBProgress.available;
+      filter.attach(chart, items);
       plot.appendChild(chart.element);
       var viewport = plot.querySelector(".ob-viewport");
       viewport.scrollLeft = viewport.scrollWidth;
@@ -297,6 +426,8 @@ var OBPanel = (function () {
 
     return {
       refreshTitles: refreshTitles,
+      refreshFilter: filter.refresh,
+      updateProgress: filter.update,
       show: function (panel) {
         panel.appendChild(section);
         if (!plot.firstChild) draw();
@@ -305,6 +436,7 @@ var OBPanel = (function () {
         section.remove();
         // Keep the selection for this video but release the bars and tooltip.
         chart = null;
+        filter.attach(null, []);
         plot.textContent = "";
       }
     };

@@ -174,7 +174,7 @@
 .ob-history [hidden] { display: none; }
 .ob-history { min-width: 0; }
 .ob-controls { margin: 8px 0; }
-.ob-presets, .ob-dates, .ob-summary {
+.ob-presets, .ob-dates, .ob-summary, .ob-filter, .ob-filter label {
   display: flex;
   gap: 6px;
   align-items: center;
@@ -208,6 +208,25 @@ html[dark] .ob-dates input { color-scheme: dark; }
   font-size: 12px;
 }
 .ob-status:not(:empty) { margin-top: 8px; }
+.ob-filter {
+  margin: 10px 0;
+  gap: 6px 16px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.ob-filter label, .ob-filter input, .ob-filter summary { cursor: pointer; }
+.ob-filter input {
+  margin: 0;
+  accent-color: var(--yt-spec-call-to-action, #3ea6ff);
+}
+.ob-filter input[type="range"] { width: 112px; }
+.ob-level span { min-width: 4.5ch; font-variant-numeric: tabular-nums; }
+.ob-filter details, .ob-coverage { color: var(--yt-spec-text-secondary, #909090); }
+.ob-filter details { margin-inline-start: auto; }
+.ob-filter details[open] { flex-basis: 100%; }
+.ob-filter details[open] summary { margin-bottom: 4px; }
+.ob-filter a { color: var(--yt-spec-call-to-action, #3ea6ff); }
+.ob-filter .ob-action { margin: 4px 0; }
 .ob-chart-wrap { margin-top: 4px; position: relative; }
 .ob-viewport { overflow-x: auto; direction: ltr; scrollbar-width: thin; }
 
@@ -244,6 +263,21 @@ html[dark] .ob-dates input { color-scheme: dark; }
 
 .ob-slot:hover .ob-bar { opacity: 0.9; }
 .ob-bar-self { background: #f59e0b; opacity: 1; }
+.ob-filtering .ob-bar:not(.ob-bar-self) { opacity: 0.9; }
+.ob-filtering .ob-watched .ob-bar {
+  background: var(--yt-spec-text-secondary, #909090);
+  opacity: 0.23;
+}
+.ob-filtering .ob-watched:is(:hover, :focus-visible) .ob-bar { opacity: 0.55; }
+/* Keep an orange marker for the current video even after it qualifies. */
+.ob-watched.ob-current::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  width: 100%;
+  height: 3px;
+  background: #f59e0b;
+}
 
 .ob-median {
   position: absolute;

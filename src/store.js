@@ -25,6 +25,8 @@ var OBStore = (function () {
     scoreShorts: true,
     showPanel: true,
     openChart: false,
+    dimWatched: false,
+    watchedPercent: 90,
     titleLanguage: "auto",
     language: "auto"        /* auto | tr | en */
   };
@@ -44,6 +46,9 @@ var OBStore = (function () {
     var s = Object.assign({}, DEFAULTS, value || {});
     if (!Number.isInteger(s.baselineSize) || s.baselineSize < MIN_SIZE || s.baselineSize > MAX_SIZE) {
       s.baselineSize = DEFAULTS.baselineSize;
+    }
+    if (!Number.isInteger(s.watchedPercent) || s.watchedPercent < 1 || s.watchedPercent > 100) {
+      s.watchedPercent = DEFAULTS.watchedPercent;
     }
     return s;
   }
@@ -205,6 +210,7 @@ var OBStore = (function () {
     MAX_SIZE: MAX_SIZE,
     DEFAULTS: DEFAULTS,
     CACHE_VERSION: CACHE_VERSION,
+    readSettings: readSettings,
     settings: settings,
     saveSettings: saveSettings,
     readBaseline: readBaseline,

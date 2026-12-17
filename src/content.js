@@ -415,6 +415,7 @@
 
   function scan() {
     if (!settings || !settings.enabled) return;
+    OBProgress.scan(CARD_SELECTOR, videoIdOf, isCollectionCard);
     var cards = document.querySelectorAll(CARD_SELECTOR);
     for (var i = 0; i < cards.length; i++) {
       var card = cards[i];
@@ -461,6 +462,7 @@
   }
 
   function start() {
+    OBProgress.configure(settings);
     observer = new IntersectionObserver(function (entries) {
       for (var i = 0; i < entries.length; i++) {
         if (entries[i].isIntersecting) processCard(entries[i].target);
@@ -507,20 +509,28 @@
   });
 
   api.storage.onChanged.addListener(function (changes, area) {
-    if (area !== "local" || !changes.settings) return;
-    var updated = Object.assign({}, OBStore.DEFAULTS, changes.settings.newValue || {});
-    // A title preference changes only the chart labels. Preserve any active
-    // date filter, scroll position and in-flight scoring work.
+    if (area !== "local") return;
+    var data = panelState && panelState.kind === "data" && panelState.data;
+    var section = data && data.historySection;
+    if (!changes.settings) {
+      if (section && OBProgress.enabled) section.updateProgress(changes);
+      return;
+    }
+    var updated = OBStore.readSettings(changes.settings.newValue);
+    // Chart presentation changes preserve dates, scroll and in-flight work.
+    var wasEnabled = OBProgress.enabled;
+    OBProgress.configure(updated);
     if (settings && Object.keys(OBStore.DEFAULTS).every(function (key) {
-      return key === "titleLanguage" || settings[key] === updated[key];
+      return key === "titleLanguage" || key === "dimWatched" || key === "watchedPercent" ||
+        settings[key] === updated[key];
     })) {
-      if (settings.titleLanguage === updated.titleLanguage) return;
-      settings.titleLanguage = updated.titleLanguage;
-      if (panelState && panelState.kind === "data") {
-        var data = panelState.data;
-        data.titleLanguage = settings.titleLanguage;
-        if (data.historySection) data.historySection.refreshTitles();
+      Object.assign(settings, updated);
+      if (data && data.titleLanguage !== updated.titleLanguage) {
+        data.titleLanguage = updated.titleLanguage;
+        if (section) section.refreshTitles();
       }
+      if (section) section.refreshFilter();
+      if (!wasEnabled && OBProgress.enabled) OBProgress.scan(CARD_SELECTOR, videoIdOf, isCollectionCard);
       return;
     }
     settings = updated;
