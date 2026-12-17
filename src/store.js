@@ -20,7 +20,7 @@ var OBStore = (function () {
   var DEFAULTS = {
     enabled: true,
     baselineSize: 30,       /* kanalın son kaç videosu medyanı oluşturur */
-    ttlHours: 24,
+    ttlHours: 24,          // Zero disables time-based expiry.
     minScore: 0,            /* altındaki skorlar rozet basmaz (0 = hepsi) */
     scoreShorts: true,
     showPanel: true,
@@ -50,12 +50,19 @@ var OBStore = (function () {
     if (!Number.isInteger(s.watchedPercent) || s.watchedPercent < 1 || s.watchedPercent > 100) {
       s.watchedPercent = DEFAULTS.watchedPercent;
     }
+    if (!Number.isInteger(s.ttlHours) || s.ttlHours < 0) s.ttlHours = DEFAULTS.ttlHours;
     return s;
   }
 
   // The popup, library and each open YouTube tab have separate memory caches.
   api.storage.onChanged.addListener(function (changes, area) {
-    if (area === "local" && changes.settings) settingsCache = readSettings(changes.settings.newValue);
+    if (area !== "local") return;
+    if (changes.settings) settingsCache = readSettings(changes.settings.newValue);
+    // Clearing or replacing a baseline in another tab must also invalidate
+    // the in-memory copy, especially when it has no expiry date.
+    for (var key in changes) {
+      if (key.startsWith("bl:") && mem[key] !== undefined) mem[key] = changes[key].newValue;
+    }
   });
 
   function settings() {
@@ -77,11 +84,16 @@ var OBStore = (function () {
 
   function baselineKey(channelId) { return "bl:" + channelId; }
 
+  function expired(timestamp, ttlHours) {
+    if (!Number.isFinite(timestamp) || timestamp <= 0) return true;
+    return ttlHours !== 0 && Date.now() - timestamp >= ttlHours * 3600000;
+  }
+
   function readBaseline(channelId, size, ttlHours) {
     var key = baselineKey(channelId);
     var fresh = function (blob) {
       if (!blob || blob.v !== CACHE_VERSION || blob.size !== size) return null;
-      if (Date.now() - blob.fetchedAt > ttlHours * 3600 * 1000) return null;
+      if (expired(blob.fetchedAt, ttlHours)) return null;
       return blob;
     };
     if (mem[key] !== undefined) return Promise.resolve(fresh(mem[key]));
@@ -100,24 +112,33 @@ var OBStore = (function () {
     return set(payload).then(function () { return touchIndex(channelId); });
   }
 
-  /* Silinecekleri seçebilmek için kanal başına son yazma zamanı tutulur.
-   * storage.local'ın tamamını okuyup taramak yerine tek bir dizin anahtarı. */
+  // Several channel requests can finish together in one tab. Merge their
+  // timestamps into one index update so they don't overwrite each other.
+  var pendingIndex = new Map(), indexWrite = null;
   function touchIndex(channelId) {
-    return get("blIndex").then(function (r) {
-      var index = r.blIndex || {};
-      index[channelId] = Date.now();
-      var ids = Object.keys(index);
-      if (ids.length > MAX_CHANNELS) {
-        ids.sort(function (a, b) { return index[a] - index[b]; });
-        var drop = ids.slice(0, ids.length - MAX_CHANNELS + 40);
-        for (var i = 0; i < drop.length; i++) {
-          delete index[drop[i]];
-          delete mem[baselineKey(drop[i])];
+    pendingIndex.set(channelId, Date.now());
+    if (!indexWrite) indexWrite = flushIndex();
+    return indexWrite;
+  }
+
+  async function flushIndex() {
+    try {
+      while (pendingIndex.size) {
+        var index = (await get("blIndex")).blIndex || {};
+        pendingIndex.forEach(function (time, id) { index[id] = time; });
+        pendingIndex.clear();
+        var ids = Object.keys(index);
+        if (ids.length > MAX_CHANNELS) {
+          ids.sort(function (a, b) { return index[a] - index[b]; });
+          var drop = ids.slice(0, ids.length - MAX_CHANNELS + 40);
+          drop.forEach(function (id) { delete index[id]; });
+          await local.remove(drop.map(baselineKey));
         }
-        local.remove(drop.map(baselineKey));
+        await set({ blIndex: index });
       }
-      return set({ blIndex: index });
-    });
+    } finally {
+      indexWrite = null;
+    }
   }
 
   /* --- handle -> kanal kimliği ----------------------------------------- */
@@ -191,28 +212,54 @@ var OBStore = (function () {
     });
   }
 
-  function clearBaselines() {
-    mem = {};
-    return get("blIndex").then(function (r) {
-      var ids = Object.keys(r.blIndex || {});
-      return local.remove(ids.map(baselineKey).concat(["blIndex"]));
-    });
+  // Measure and clear the same keys. Include baselines written concurrently
+  // that may not have made it into the eviction index.
+  async function cacheKeys() {
+    if (local.getKeys) {
+      var keys = await local.getKeys();
+      return keys.filter(function (key) { return key === "blIndex" || key.startsWith("bl:"); });
+    }
+    var index = (await get("blIndex")).blIndex;
+    return index ? Object.keys(index).map(baselineKey).concat("blIndex") : [];
   }
 
-  function stats() {
-    return get("blIndex").then(function (r) {
-      return { channels: Object.keys(r.blIndex || {}).length };
-    });
+  async function clearBaselines() {
+    if (indexWrite) await indexWrite;
+    var keys = await cacheKeys();
+    if (keys.length) await local.remove(keys);
+    mem = {};
+  }
+
+  async function stats() {
+    var keys = await cacheKeys();
+    var channels = keys.length - (keys.includes("blIndex") ? 1 : 0);
+    if (!keys.length) return { channels: 0, bytes: 0 };
+    if (local.getBytesInUse) {
+      try {
+        return { channels: channels, bytes: await local.getBytesInUse(keys) };
+      } catch (err) { /* Fall back to the serialized size below. */ }
+    }
+    // Bound peak memory on older browsers with large comparison samples.
+    var encoder = new TextEncoder(), bytes = 0;
+    for (var i = 0; i < keys.length; i += 25) {
+      var batch = await get(keys.slice(i, i + 25));
+      for (var key in batch) {
+        bytes += encoder.encode(key).length + encoder.encode(JSON.stringify(batch[key])).length;
+      }
+    }
+    return { channels: channels, bytes: bytes, estimated: true };
   }
 
   return {
     MIN_SIZE: MIN_SIZE,
     MAX_SIZE: MAX_SIZE,
+    MAX_CHANNELS: MAX_CHANNELS,
     DEFAULTS: DEFAULTS,
     CACHE_VERSION: CACHE_VERSION,
     readSettings: readSettings,
     settings: settings,
     saveSettings: saveSettings,
+    expired: expired,
     readBaseline: readBaseline,
     writeBaseline: writeBaseline,
     readChannelId: readChannelId,

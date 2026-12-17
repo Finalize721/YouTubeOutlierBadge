@@ -86,10 +86,10 @@ var OBScore = (function () {
           if (cached) {
             jobs.push(Promise.resolve(cached.video));
           } else {
-            jobs.push(fetchPool(channelId, s.baselineSize, false).catch(function () { return []; }));
+            jobs.push(fetchPool(channelId, s.baselineSize, false).catch(function () { return null; }));
           }
           jobs.push(needShorts
-            ? fetchPool(channelId, s.baselineSize, true).catch(function () { return []; })
+            ? fetchPool(channelId, s.baselineSize, true).catch(function () { return null; })
             : Promise.resolve(cached ? cached.short : null));
 
           return Promise.all(jobs).then(function (res) {
@@ -97,10 +97,12 @@ var OBScore = (function () {
               v: OBStore.CACHE_VERSION,
               fetchedAt: cached ? cached.fetchedAt : Date.now(),
               size: s.baselineSize,
-              video: res[0],
+              video: res[0] || [],
               short: res[1]
             };
-            OBStore.writeBaseline(channelId, blob);
+            // Never cache a failed request as an empty pool forever. A null
+            // Shorts pool will be retried on the next Shorts request.
+            if (res[0]) OBStore.writeBaseline(channelId, blob);
             return blob;
           });
         });

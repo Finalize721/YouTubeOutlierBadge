@@ -56,6 +56,11 @@
     option(ttl, 24, T.t("optHours", 24));
     option(ttl, 72, T.t("optDays", 3));
     option(ttl, 168, T.t("optWeek"));
+    option(ttl, 30 * 24, T.t("optMonth"));
+    option(ttl, 90 * 24, T.t("optMonths", 3));
+    option(ttl, 180 * 24, T.t("optMonths", 6));
+    option(ttl, 365 * 24, T.t("optYear"));
+    option(ttl, 0, T.t("optUnlimited"));
 
     var lang = $("language");
     lang.textContent = "";
@@ -92,6 +97,7 @@
   }
 
   function fillValues(s) {
+    $("cacheHint").hidden = s.ttlHours !== 0;
     $("openChart").disabled = !s.showPanel;
     $("titleLanguage").disabled = !s.showPanel;
     showSize(s.baselineSize);
@@ -102,16 +108,40 @@
     });
   }
 
+  function formatBytes(bytes) {
+    var units = ["B", "KiB", "MiB", "GiB"];
+    var unit = 0;
+    while (bytes >= 1024 && unit < units.length - 1) {
+      bytes /= 1024;
+      unit++;
+    }
+    return T.num(bytes, unit && bytes < 100 ? 1 : 0) + " " + units[unit];
+  }
+
+  var cacheRequest = 0, cacheTimer;
+  async function refreshCache() {
+    clearTimeout(cacheTimer);
+    var request = ++cacheRequest;
+    try {
+      var stats = await OBStore.stats();
+      if (request !== cacheRequest) return;
+      $("cacheChannels").textContent = T.t("popupStatsChannels", stats.channels, OBStore.MAX_CHANNELS);
+      $("cacheSize").textContent = (stats.estimated ? "≈ " : "") + formatBytes(stats.bytes);
+    } catch (err) {
+      if (request !== cacheRequest) return;
+      $("cacheChannels").textContent = "";
+      $("cacheSize").textContent = T.t("popupSizeUnavailable");
+    }
+  }
+
   function refresh() {
     return OBStore.settings().then(function (s) {
       T.init(s.language);
       applyTexts();
       buildOptions();
       fillValues(s);
-      return OBStore.stats();
-    }).then(function (st) {
-      $("stats").textContent = T.t("popupStatsChannels", st.channels);
-      return Promise.all([askTabStats(), askCurrent()]);
+      $("stats").textContent = "";
+      return Promise.all([refreshCache(), askTabStats(), askCurrent()]);
     });
   }
 
@@ -158,13 +188,21 @@
         var line = T.t("popupStatsTab", c.seen, c.scored);
         if (c.skipped) line += T.t("popupStatsSkipped", c.skipped);
         if (c.failed) line += T.t("popupStatsFailed", c.failed);
-        $("stats").textContent += "\n" + line + ".";
+        $("stats").textContent = line + ".";
         if (r.lastError) $("stats").textContent += "\n" + T.t("popupLastError", r.lastError);
       });
     }).catch(function () { /* sekmede içerik betiği yok, önemsiz */ });
   }
 
   function bind() {
+    api.storage.onChanged.addListener(function (changes, area) {
+      if (area !== "local" || !Object.keys(changes).some(function (key) {
+        return key === "blIndex" || key.startsWith("bl:");
+      })) return;
+      clearTimeout(cacheTimer);
+      cacheTimer = setTimeout(refreshCache, 500);
+    });
+
     $("baselineSize").addEventListener("input", function () { $("applySize").hidden = false; });
     $("comparison").addEventListener("submit", function (event) {
       event.preventDefault();
@@ -174,6 +212,7 @@
     FIELDS.forEach(function (f) {
       $(f[0]).addEventListener("change", function () {
         var node = $(f[0]);
+        if (f[0] === "ttlHours") $("cacheHint").hidden = node.value !== "0";
         if (f[0] === "showPanel") {
           $("openChart").disabled = !node.checked;
           $("titleLanguage").disabled = !node.checked;
@@ -212,6 +251,7 @@
     $("clear").addEventListener("click", function () {
       OBStore.clearBaselines().then(function () {
         $("stats").textContent = T.t("popupCleared");
+        refreshCache();
       });
     });
 

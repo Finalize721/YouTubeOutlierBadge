@@ -59,8 +59,13 @@
 
   <label class="row">
     <span data-i18n="popupTtl"></span>
-    <select id="ttlHours"></select>
+    <select id="ttlHours" aria-describedby="cacheStats cacheHint"></select>
   </label>
+  <div id="cacheStats" aria-live="polite">
+    <span id="cacheChannels"></span>
+    <span id="cacheSize"></span>
+  </div>
+  <div class="note" id="cacheHint" data-i18n="popupUnlimitedHint" hidden></div>
 
   <label class="row">
     <span data-i18n="popupLanguage"></span>

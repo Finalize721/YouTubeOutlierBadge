@@ -58,6 +58,19 @@ button:hover { background: #3c4043; }
 }
 #comparison .note { margin-top: 5px; }
 
+#cacheStats {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+  color: #bdc1c6;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+#cacheSize { white-space: nowrap; }
+#cacheHint { margin-top: 3px; }
+#stats:empty { display: none; }
+
 .wide { width: 100%; margin-top: 8px; }
 
 .current {

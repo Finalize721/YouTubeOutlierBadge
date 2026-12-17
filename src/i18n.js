@@ -127,7 +127,9 @@ var OBI18n = (function () {
         "Shorts kendi havuzunda puanlanır, canlı yayınlar hiçbir havuza girmez. " +
         "İzlenmeler YouTube tarafından yuvarlanmış geldiği için skor yaklaşıktır, " +
         "7 günden yeni videolarınki olduğundan düşük çıkar.",
-      popupStatsChannels: "$1 kanalın verisi önbellekte.",
+      popupStatsChannels: "Önbellekte $1 / $2 kanal",
+      popupUnlimitedHint: "Veriler zamanla yenilenmez. Güncel skorlar için önbelleği temizleyin.",
+      popupSizeUnavailable: "Boyut bilinmiyor",
       popupStatsTab: "Bu sekmede $1 kart tarandı, $2 skorlandı",
       popupStatsSkipped: ", $1 veri yetersiz",
       popupStatsFailed: ", $1 hata",
@@ -137,7 +139,11 @@ var OBI18n = (function () {
       optShowAll: "hepsini göster",
       optHours: "$1 saat",
       optDays: "$1 gün",
-      optWeek: "1 hafta"
+      optWeek: "1 hafta",
+      optMonth: "1 ay",
+      optMonths: "$1 ay",
+      optYear: "1 yıl",
+      optUnlimited: "Sınırsız"
     },
 
     en: {
@@ -257,7 +263,9 @@ var OBI18n = (function () {
       popupNote: "Score = the video's views divided by the median views of the channel's last N " +
         "videos. Shorts are scored in their own pool, live streams in none. View counts come " +
         "rounded from YouTube so the score is approximate, and videos under a week old read low.",
-      popupStatsChannels: "$1 channels cached.",
+      popupStatsChannels: "$1 / $2 channels cached",
+      popupUnlimitedHint: "No automatic expiry. Clear the cache to refresh outdated channel data.",
+      popupSizeUnavailable: "Size unavailable",
       popupStatsTab: "This tab: $1 cards scanned, $2 scored",
       popupStatsSkipped: ", $1 lacked data",
       popupStatsFailed: ", $1 failed",
@@ -267,7 +275,11 @@ var OBI18n = (function () {
       optShowAll: "show all",
       optHours: "$1 hours",
       optDays: "$1 days",
-      optWeek: "1 week"
+      optWeek: "1 week",
+      optMonth: "1 month",
+      optMonths: "$1 months",
+      optYear: "1 year",
+      optUnlimited: "Unlimited"
     }
   };
 

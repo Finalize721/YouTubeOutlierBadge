@@ -42,6 +42,21 @@ temizleyebilirsiniz. Aynı pencerede o sekmede kaç kartın taranıp
 kaçının skorlandığı yazar, rozet çıkmıyorsa nedeni oradan görünür. Arayüz Türkçe
 ve İngilizce, varsayılan olarak tarayıcının diline uyar.
 
+### Kanal verilerinin saklanma süresi
+
+**Önbellek ömrü** varsayılan olarak 24 saattir. Daha uzun süreler için
+1, 3 veya 6 ay (30, 90 veya 180 gün), 1 yıl (365 gün) ya da **Sınırsız**
+seçilebilir. Ayarlarda kayıtlı kanal sayısı ve önbellek boyutu görünür.
+≈ işareti boyutun tahmini olduğunu belirtir.
+
+**Sınırsız** seçildiğinde kanal verileri ve kayıtlı kütüphane skorları
+zamanla geçerliliğini yitirmez. Önbellekte 400 kanal sınırı devam eder.
+Karşılaştırma sınırını değiştirmek kanal verilerini yenileyebilir.
+Eski izlenme sayıları ve eksik yeni videolar skorları etkileyebilir.
+Güncel veriler için **Önbelleği temizle**'yi seçip YouTube'u yenileyin.
+Kayıtlı videolar, ayarlar ve izleme ilerlemesi korunur. Kayıtlı skorları
+kütüphaneden elle yenileyebilirsiniz.
+
 ### Karşılaştırma sınırı
 
 Araç çubuğundaki **Karşılaştırma sınırı** bölümünde 15, 30, 60, 90, 120 veya

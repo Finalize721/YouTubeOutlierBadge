@@ -349,9 +349,8 @@
   function refreshScores(force) {
     if (refreshing) return;
     OBStore.settings().then(function (s) {
-      var ttlMs = (s.ttlHours || 24) * 3600 * 1000;
       var stale = lib.items.filter(function (it) {
-        return force || !it.scoredAt || Date.now() - it.scoredAt > ttlMs;
+        return force || OBStore.expired(it.scoredAt, s.ttlHours);
       });
       if (!stale.length) return;
       refreshing = true;

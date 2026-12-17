@@ -45,6 +45,19 @@ popup reports how many cards were scanned and scored in that tab, which is where
 you look first when a badge fails to appear. The interface is available in
 English and Turkish, following the browser's language by default.
 
+### Choose how long to keep channel data
+
+**Cache lifetime** defaults to 24 hours. Longer choices include 1, 3 or 6
+months (30, 90 or 180 days), 1 year (365 days) and **Unlimited**. The popup
+shows the stored channel count and cache size. An ≈ marks an estimate.
+
+**Unlimited** stops automatic expiry of channel comparisons and saved
+library scores. The cache still has a 400-channel limit. Changing the
+comparison size can also replace a channel's data. Older view counts and
+missing recent uploads can affect scores. To get fresh data, choose **Clear
+cache** and reload YouTube. Saved videos, settings and watch progress stay
+intact. You can refresh saved scores manually in the library.
+
 ### Choose the feed comparison
 
 Open **Max videos to compare** in the toolbar popup. Click 15, 30, 60, 90,
