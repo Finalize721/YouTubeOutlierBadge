@@ -64,54 +64,121 @@ var OBScore = (function () {
     return out;
   }
 
-  function fetchPool(channelId, size, isShort) {
-    return OBTube.channelTab(channelId, isShort ? "shorts" : "videos", size).then(function (items) {
-      return comparisonItems(items, isShort);
-    });
+  // The target may be among the newest uploads. Its own count supplies
+  // the numerator, so only other eligible uploads fill comparison slots.
+  function enough(items, size, videoId) {
+    return items.length > size || (items.length === size && videoId != null &&
+      !items.some(function (item) { return item.id === videoId; }));
   }
 
-  /* Kanalın baseline'ını döndürür; önbellekte varsa oradan.
-   * Shorts havuzu sadece bir Shorts puanlanacaksa çekilir: ana sayfadaki
-   * kartların çoğu normal video ve bu, kanal başına isteği yarıya indirir. */
-  function baseline(channelId, needShorts) {
-    return OBStore.settings().then(function (s) {
-      var key = [channelId, needShorts, s.baselineSize, s.ttlHours].join(":");
-      if (inflight[key]) return inflight[key];
+  async function fetchPool(channelId, size, isShort, videoId, previous) {
+    var next = OBTube.channelPages(channelId, isShort ? "shorts" : "videos", null, previous);
+    var items = previous ? previous.items.slice() : [];
+    var scanned = previous ? previous.scanned : 0;
+    var page, emptyPages = 0;
+    // Continue while the channel is supplying peers, even on small pages.
+    // Bound a run of unavailable uploads so a feed card cannot scan forever.
+    for (var i = 0; i < 24 && emptyPages < 8; i++) {
+      try {
+        page = await next();
+      } catch (err) {
+        // A saved continuation can expire before a long-lived baseline.
+        if (previous && !page) return fetchPool(channelId, size, isShort, videoId, null);
+        if (!items.length) throw err;
+        return { items: items, scanned: scanned, token: page.token, failed: true };
+      }
+      scanned += page.items.length;
+      var eligible = comparisonItems(page.items, isShort);
+      emptyPages = eligible.length ? 0 : emptyPages + 1;
+      items = items.concat(eligible);
+      if (!page.more || enough(items, size, videoId)) break;
+    }
+    var stopped = page.more && !enough(items, size, videoId);
+    return { items: items, scanned: scanned, token: page.token, stopped: stopped };
+  }
 
-      var promise = OBStore.readBaseline(channelId, s.baselineSize, s.ttlHours).then(function (cached) {
-        if (cached && (!needShorts || cached.short)) return cached;
+  // Cache whole pages per channel. Each individual badge gets a slice, so
+  // spare uploads can fill another badge's sample or extend the chart.
+  function forVideo(blob, kind, videoId) {
+    var page = blob[kind + "Page"];
+    if (!page) return blob;
+    var items = blob[kind];
+    var count = blob.size;
+    if (videoId == null || items.slice(0, count + 1).some(function (v) { return v.id === videoId; })) count++;
+    var result = Object.assign({}, blob);
+    result[kind] = items.slice(0, count);
+    result.history = { items: items, scanned: page.scanned, token: page.token };
+    return result;
+  }
 
-        return schedule(function () {
-          var jobs = [];
-          if (cached) {
-            jobs.push(Promise.resolve(cached.video));
-          } else {
-            jobs.push(fetchPool(channelId, s.baselineSize, false).catch(function () { return null; }));
-          }
-          jobs.push(needShorts
-            ? fetchPool(channelId, s.baselineSize, true).catch(function () { return null; })
-            : Promise.resolve(cached ? cached.short : null));
+  // Keep the full, unfiltered list for the current watch page in this tab.
+  // A larger popup limit can reuse it without adopting a chart's date range.
+  var watchPages = null;
+  function rememberHistory(data, items, scanned, token) {
+    watchPages = {
+      channelId: data.channelId, videoId: data.videoId, isShort: !!data.isShort,
+      fetchedAt: data.blob.fetchedAt, items: items, scanned: scanned, token: token
+    };
+  }
 
-          return Promise.all(jobs).then(function (res) {
-            var blob = {
-              v: OBStore.CACHE_VERSION,
-              fetchedAt: cached ? cached.fetchedAt : Date.now(),
-              size: s.baselineSize,
-              video: res[0] || [],
-              short: res[1]
-            };
-            // Never cache a failed request as an empty pool forever. A null
-            // Shorts pool will be retried on the next Shorts request.
-            if (res[0]) OBStore.writeBaseline(channelId, blob);
-            return blob;
-          });
+  function leaveHistory(videoId) {
+    if (watchPages && watchPages.videoId !== videoId) watchPages = null;
+  }
+
+  async function baseline(channelId, isShort, videoId) {
+    var s = await OBStore.settings();
+    var kind = isShort ? "short" : "video";
+    var key = [channelId, s.baselineSize, s.ttlHours].join(":");
+    // Requests sharing a channel can have different targets. Recheck after
+    // a shared read in case this target needs one more eligible upload.
+    while (inflight[key]) {
+      var job = inflight[key];
+      var pending = await job.promise;
+      var state = pending[kind + "Page"];
+      if (job.kind === kind && (job.videoId === videoId || !state || state.failed || state.stopped ||
+          !state.token || enough(pending[kind], s.baselineSize, videoId))) {
+        return forVideo(pending, kind, videoId);
+      }
+    }
+
+    async function load() {
+      var cached = await OBStore.readBaseline(channelId, s.baselineSize, s.ttlHours);
+      var page = cached && cached[kind + "Page"];
+      if (page && watchPages && watchPages.channelId === channelId && watchPages.isShort === isShort &&
+          watchPages.fetchedAt === cached.fetchedAt && watchPages.scanned > page.scanned &&
+          !enough(cached[kind], s.baselineSize, videoId)) {
+        cached = Object.assign({}, cached);
+        cached[kind] = watchPages.items;
+        page = cached[kind + "Page"] = { scanned: watchPages.scanned, token: watchPages.token };
+      }
+      if (page && (page.stopped || !page.token || enough(cached[kind], s.baselineSize, videoId))) return cached;
+      var previous = page && { items: cached[kind], scanned: page.scanned, token: page.token };
+      var blob = Object.assign({
+        v: OBStore.CACHE_VERSION, fetchedAt: Date.now(), size: s.baselineSize,
+        video: [], short: null
+      }, cached);
+      var pool;
+      try {
+        pool = await schedule(function () {
+          return fetchPool(channelId, s.baselineSize, isShort, videoId, previous);
         });
-      });
+      } catch (err) {
+        return blob;
+      }
+      blob[kind] = pool.items;
+      blob[kind + "Page"] = {
+        scanned: pool.scanned, token: pool.token, failed: pool.failed, stopped: pool.stopped
+      };
+      if (!pool.failed) await OBStore.writeBaseline(channelId, blob).catch(function () {});
+      return blob;
+    }
 
-      inflight[key] = promise;
-      promise.catch(function () {}).then(function () { delete inflight[key]; });
-      return promise;
-    });
+    var request = inflight[key] = { kind: kind, videoId: videoId, promise: load() };
+    try {
+      return forVideo(await request.promise, kind, videoId);
+    } finally {
+      delete inflight[key];
+    }
   }
 
   /* Videoyu kendi türündeki havuza göre puanlar, kendisini havuzdan çıkararak:
@@ -122,8 +189,9 @@ var OBScore = (function () {
     var own = null;
     for (var i = 0; i < pool.length; i++) {
       if (pool[i].id === videoId) { own = pool[i]; continue; }
-      if (pool[i].views) others.push(pool[i].views);
+      if (pool[i].views && (!blob.size || others.length < blob.size)) others.push(pool[i].views);
     }
+    if (!own && blob.history) own = lookupViews(videoId, blob);
     if (views == null && own) views = own.views;
     if (others.length < MIN_SAMPLE || !views) {
       return { score: null, median: null, sample: others.length, views: views };
@@ -143,6 +211,7 @@ var OBScore = (function () {
 
   function lookupViews(videoId, blob) {
     var pools = [blob.video || [], blob.short || []];
+    if (blob.history) pools.push(blob.history.items);
     for (var p = 0; p < pools.length; p++) {
       for (var i = 0; i < pools[p].length; i++) {
         if (pools[p][i].id === videoId) return pools[p][i];
@@ -154,6 +223,8 @@ var OBScore = (function () {
   return {
     MIN_SAMPLE: MIN_SAMPLE,
     baseline: baseline,
+    rememberHistory: rememberHistory,
+    leaveHistory: leaveHistory,
     comparisonItems: comparisonItems,
     score: score,
     lookupViews: lookupViews

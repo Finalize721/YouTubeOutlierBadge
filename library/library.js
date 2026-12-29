@@ -329,7 +329,7 @@
   function refreshItem(it) {
     return OBTube.videoDetails(it.videoId).then(function (d) {
       if (!d.channelId) throw new Error("kanal bulunamadı");
-      return OBScore.baseline(d.channelId, !!it.isShort).then(function (blob) {
+      return OBScore.baseline(d.channelId, !!it.isShort, it.videoId).then(function (blob) {
         var own = OBScore.lookupViews(it.videoId, blob);
         var views = d.views != null ? d.views : (own ? own.views : null);
         var r = OBScore.score(it.videoId, views, !!it.isShort, blob);

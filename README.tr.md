@@ -3,7 +3,7 @@
 [English](README.md)
 
 YouTube'da her video kartının köşesine outlier skorunu basan Firefox eklentisi.
-Skor = videonun izlenmesi / kanalın son N videosunun izlenme **medyanı**. Medyan
+Skor = videonun izlenmesi / kanalın diğer son N uygun videosunun izlenme **medyanı**. Medyan
 bilerek seçildi: tek bir viral video ortalamayı yukarı çekip aynı kanalın diğer
 videolarını "outlier değil" gösterirdi. Shorts kendi havuzunda, normal videolar
 kendi havuzunda puanlanır, canlı yayınlar hiçbir havuza girmez. Video sayfasında
@@ -51,7 +51,7 @@ seçilebilir. Ayarlarda kayıtlı kanal sayısı ve önbellek boyutu görünür.
 
 **Sınırsız** seçildiğinde kanal verileri ve kayıtlı kütüphane skorları
 zamanla geçerliliğini yitirmez. Önbellekte 400 kanal sınırı devam eder.
-Karşılaştırma sınırını değiştirmek kanal verilerini yenileyebilir.
+Sınırı değiştirince kayıtlı sayfalar kullanılır ve gerekirse yenileri alınır.
 Eski izlenme sayıları ve eksik yeni videolar skorları etkileyebilir.
 Güncel veriler için **Önbelleği temizle**'yi seçip YouTube'u yenileyin.
 Kayıtlı videolar, ayarlar ve izleme ilerlemesi korunur. Kayıtlı skorları
@@ -63,11 +63,17 @@ Araç çubuğundaki **Karşılaştırma sınırı** bölümünde 15, 30, 60, 90,
 180'i seçin. İsterseniz 4 ile 180 arasında bir tam sayı girip **Uygula**'ya
 basın. Varsayılan değer 30'dur. Değişiklik açık YouTube sekmelerine de yansır.
 
-Sınır, kanalın Videolar veya Shorts sekmesinde filtrelemeden önce taranan
-yüklemeleri sayar. Canlı yayınlar, üyelere özel videolar, izlenmesi sıfır veya
-bilinmeyen videolar ve izlediğiniz video çıkarılır. Bu nedenle son 30 videonun
-hepsi uygunsa ve izlediğiniz video bunlardan biriyse karşılaştırmada 29 video
-kalır. Panelde kullanılan gerçek sayı görünür.
+Sınır, rozet medyanına katılan **diğer uygun videoları** sayar. 30 seçilirse
+kanalın Videolar veya Shorts sekmesindeki en yeni 30 uygun video kullanılır.
+İzlediğiniz video, üyelere özel videolar, canlı yayınlar, tekrarlar ve
+izlenmesi sıfır veya bilinmeyen videolar sayılmaz. Örneğin ilk 30 yüklemede
+izlediğiniz video ve altı erişilemeyen video varsa yedi karşılaştırma daha
+bulmak için eski sayfalara geçilir.
+
+Rozet ipucunda ve izleme panelinde kullanılan gerçek sayı görünür. Kanalda
+yeterli video yoksa veya istek başarısız olursa bu sayı daha düşük olabilir.
+Her tarama en fazla 24 sayfa okur. Art arda sekiz sayfada uygun video
+bulunamazsa durur. Skor için en az üç karşılaştırma gerekir.
 
 ### Tek videoya özel karşılaştırma
 
@@ -77,12 +83,18 @@ varsayılan olarak kapalıdır. Her videoda açılması için araç çubuğundan
 de skor normal örneklemle hesaplanır. **Grafiği gizle** çubukları kaldırır ve
 videodan ayrılana kadar seçiminizi korur.
 
-**Daha eski videoları yükle** her tıklamada yaklaşık 60 yüklemeyi daha tarar.
-Son 30, 90 veya 365 günü seçebilir ya da **Tarih seç** ile iki uç da dahil bir aralık
-belirleyebilirsiniz. Grafiğin skoru ve medyanı ana skoru, kayıtlı skorları
-veya ayarları değiştirmez. Videodan ayrılınca ek veriler silinir.
+**Rozet örneklemi** normal skor için kullanılan videoları gösterir.
+İzlediğiniz video da turuncu çubukla gösterilebilir. **Yüklenenler**
+alınan sayfalardaki tüm uygun videoları kullanır. **Daha eski videoları
+yükle** her tıklamada yaklaşık 60 uygun video daha arar. Son 30, 90 veya
+365 günü seçebilir ya da **Tarih seç** ile iki uç da dahil bir aralık
+belirleyebilirsiniz.
 
-İlk arama kanal listesini yeniden alır. Her işlem en fazla sekiz sayfa tarar.
+İzleme sayfasındaki skor, medyan ve sıralama seçiminize göre güncellenir.
+**Rozet örneklemi** veya **Grafiği gizle** normal skoru geri getirir.
+Akıştaki rozetler ve kaydedilen skorlar ayarlardaki sınırı kullanır.
+
+Grafik, rozet için alınan sayfaları kullanır. Her işlem en fazla sekiz ek sayfa tarar.
 Aralık tamamlanmadıysa **Aramaya devam et**'i kullanın. Videoların yeniden
 eskiye sıralandığı varsayılır. Sınırdaki yayın tarihleri video ayrıntılarından
 doğrulanamazsa önceki grafik korunur. Çubuklar seçilen tarihlerde yayımlanan
@@ -130,7 +142,7 @@ skor ve canlı YouTube testleri için `node test/check.js` komutunu çalıştır
   yaklaşık bir orandır, kesin değildir.
 - 7 günden yeni videolar henüz izlenme toplamamıştır, skorları olduğundan düşük
   çıkar. Rozetin yanındaki nokta bunu işaretler.
-- Baseline kanalın son N videosudur, tüm geçmişi değil. Büyüyen bir kanalda eski
+- Karşılaştırmada en yeni uygun videolar kullanılır. Büyüyen bir kanalda eski
   bir video hak ettiğinden yüksek skor alır.
 - Üyelere özel videoların izlenmesi dışarıya hiç verilmiyor: ne baseline'a
   girerler ne de puanlanabilirler.

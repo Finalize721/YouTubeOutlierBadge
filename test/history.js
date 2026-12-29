@@ -64,16 +64,16 @@ async function baseline() {
   });
   assert.equal((await ctx.OBStore.settings()).baselineSize, 30);
   assert.equal((await ctx.OBStore.settings()).openChart, false);
-  const old = ctx.OBScore.baseline("channel", false);
+  const old = ctx.OBScore.baseline("channel", false, "outside");
   await new Promise(resolve => setImmediate(resolve));
   await ctx.local.set({ settings: { baselineSize: 47, openChart: true } });
   assert.equal((await ctx.OBStore.settings()).openChart, true);
-  const result = await ctx.OBScore.baseline("channel", false);
-  assert.equal(result.video.length, 47);
+  const result = await ctx.OBScore.baseline("channel", false, "0");
+  assert.equal(result.video.length, 48); // The target plus 47 peers.
   release();
   assert.equal((await old).video.length, 30);
   assert.equal(ctx.values["bl:channel"].size, 47);
-  assert.equal(ctx.OBScore.score("0", 400, false, result).sample, 46);
+  assert.equal(ctx.OBScore.score("0", 400, false, result).sample, 47);
   assert.equal(ctx.OBScore.score("outside", 400, false, result).sample, 47);
   for (const n of [4, 180, 3, 181, 30.5]) {
     await ctx.local.set({ settings: { baselineSize: n } });
@@ -82,6 +82,127 @@ async function baseline() {
   assert.equal(ctx.OBParse.scoreLabel(0.018), "0.02x");
   ctx.OBI18n.init("tr");
   assert.equal(ctx.OBParse.scoreLabel(0.004), "<0,01x");
+}
+
+async function eligiblePeers() {
+  // Six unavailable uploads and the target used to leave 23 peers out of 30.
+  const calls = [];
+  const ctx = fixture(body => {
+    calls.push(body.continuation || "first");
+    if (body.continuation === "third") return [video(60), video(61)];
+    if (body.continuation === "second") {
+      return [video(29), ...Array.from({ length: 30 }, (_, i) =>
+        video(i + 30, "2 days ago", (i + 30) * 100 + " views")), token("third")];
+    }
+    return [video(0, "1 day ago", "1600 views"),
+      ...Array.from({ length: 6 }, (_, i) => video(i + 1, "1 day ago", "")),
+      ...Array.from({ length: 23 }, (_, i) => video(i + 7, "1 day ago", (i + 7) * 100 + " views")),
+      token("second")];
+  });
+  const blob = await ctx.OBScore.baseline("channel", false, "0");
+  const score = ctx.OBScore.score("0", null, false, blob);
+  assert.deepEqual(calls, ["first", "second"]);
+  assert.equal(score.sample, 30);
+  assert.equal(score.median, 2150);
+  assert.equal(score.score, 1600 / 2150);
+  assert.equal(score.percentile, 9 / 30);
+  assert.equal(blob.video.length, 31);
+  assert.equal(blob.video.at(-1).id, "36");
+  const outside = await ctx.OBScore.baseline("channel", false, "old");
+  assert.equal(outside.video.length, 30);
+  assert.equal(ctx.OBScore.score("old", 100, false, outside).sample, 30);
+  assert.equal(ctx.OBScore.score("old", 100, false, outside).median, 2050);
+  // A watch-only expansion continues from the cached pages and uses the rest.
+  const history = ctx.OBHistory.create({ ...data, blob });
+  assert.equal(history.loaded().items.length, 54);
+  assert.deepEqual(calls, ["first", "second"]);
+  const all = await history.load(null, active);
+  assert.deepEqual(calls, ["first", "second", "third"]);
+  assert.equal(ctx.OBScore.score("0", 1600, false, { video: all.items }).sample, 55);
+  assert.equal(ctx.OBScore.score("0", null, false, blob).sample, 30);
+  assert.equal(ctx.values["bl:channel"].video.length, 54);
+  for (const n of [15, 47, 53]) {
+    await ctx.OBStore.saveSettings({ baselineSize: n });
+    const resized = await ctx.OBScore.baseline("channel", false, "0");
+    assert.equal(ctx.OBScore.score("0", null, false, resized).sample, n);
+  }
+  assert.equal(calls.length, 3);
+  assert.equal(blob.size, 30);
+  await ctx.OBStore.saveSettings({ baselineSize: 55 });
+  const larger = await ctx.OBScore.baseline("channel", false, "0");
+  assert.equal(ctx.OBScore.score("0", null, false, larger).sample, 55);
+  assert.deepEqual(calls, ["first", "second", "third"]);
+  ctx.OBScore.leaveHistory("another");
+  await ctx.OBScore.baseline("channel", false, "0");
+  assert.deepEqual(calls, ["first", "second", "third", "third"]);
+}
+
+async function sharedPageBoundary() {
+  const calls = [];
+  const ctx = fixture(body => {
+    calls.push(body.continuation || "first");
+    if (body.continuation) return [video(4), video(5)];
+    return [video(0), video(1), video(2), video(3), token("second")];
+  });
+  await ctx.OBStore.saveSettings({ baselineSize: 4 });
+  const outside = await ctx.OBScore.baseline("channel", false, "elsewhere");
+  assert.equal(outside.video.length, 4);
+  assert.deepEqual(calls, ["first"]);
+  const blobs = await Promise.all(["0", "1", "3", "outside"].map(id =>
+    ctx.OBScore.baseline("channel", false, id)));
+  assert.deepEqual(calls, ["first", "second"]);
+  assert.deepEqual(blobs.map(b => b.video.length), [5, 5, 5, 4]);
+  assert.equal(ctx.OBScore.score("1", 100, false, blobs[1]).sample, 4);
+}
+
+async function smallAndShortSamples() {
+  const ctx = fixture(body => {
+    assert.equal(body.params, "EgZzaG9ydHPyBgUKA5oBAA");
+    const member = video(5);
+    member.videoRenderer.badges = [{ metadataBadgeRenderer: { label: "Members only" } }];
+    return [video(0), video(1), video(2), video(3, "Streamed 1 day ago"),
+      video(4, "1 day ago", "0 views"), member, video(6, "", "55 watching")];
+  });
+  const blob = await ctx.OBScore.baseline("channel", true, "0");
+  assert.equal(blob.short.length, 3);
+  assert.equal(ctx.OBScore.score("0", 100, true, blob).sample, 2);
+  assert.equal(ctx.OBScore.score("0", 100, true, blob).score, null);
+  assert.equal(ctx.OBScore.score("elsewhere", 100, true, blob).sample, 3);
+  assert.equal(ctx.OBScore.score("elsewhere", 100, false, blob).sample, 0);
+}
+
+async function largeSample() {
+  let pages = 0;
+  const ctx = fixture(() => {
+    const offset = pages++ * 10;
+    return [...Array.from({ length: 10 }, (_, i) => video(offset + i)), token(String(pages))];
+  });
+  await ctx.OBStore.saveSettings({ baselineSize: 180 });
+  const blob = await ctx.OBScore.baseline("channel", false, "0");
+  assert.equal(pages, 19);
+  assert.equal(ctx.OBScore.score("0", 100, false, blob).sample, 180);
+  assert.equal(blob.history.items.length, 190);
+  const other = await ctx.OBScore.baseline("channel", false, "older");
+  assert.equal(other.video.length, 180);
+  assert.equal(pages, 19);
+}
+
+async function expiredContinuation() {
+  let calls = 0;
+  const ctx = fixture(body => {
+    calls++;
+    if (body.continuation === "old") throw new Error("expired");
+    const rows = [video(0), video(1), video(2), video(3)];
+    return rows.concat(calls === 1 ? token("old") : video(4));
+  });
+  await ctx.OBStore.saveSettings({ baselineSize: 4, ttlHours: 0 });
+  const blob = await ctx.OBScore.baseline("channel", false, "outside");
+  const history = ctx.OBHistory.create({ ...data, blob });
+  assert.deepEqual(ids(await history.load(null, active)), ["0", "1", "2", "3", "4"]);
+  ctx.OBScore.leaveHistory("another");
+  const fresh = await ctx.OBScore.baseline("channel", false, "0");
+  assert.equal(ctx.OBScore.score("0", 100, false, fresh).sample, 4);
+  assert.equal(calls, 5);
 }
 
 async function cacheLifetime() {
@@ -101,7 +222,8 @@ async function cacheLifetime() {
   await store.writeBaseline("channel", old);
   assert.equal(await store.readBaseline("channel", 30, 8760), null);
   assert.ok(await store.readBaseline("channel", 30, 0));
-  assert.equal(await store.readBaseline("channel", 60, 0), null);
+  assert.equal((await store.readBaseline("channel", 60, 0)).size, 60);
+  assert.equal(old.size, 30);
   await store.writeBaseline("channel", { ...old, v: old.v - 1 });
   assert.equal(await store.readBaseline("channel", 30, 0), null);
 }
@@ -308,7 +430,8 @@ async function titleFallback() {
 }
 
 (async () => {
-  for (const check of [baseline, cacheLifetime, cacheSize, cacheRetries, datesAndScoring,
+  for (const check of [baseline, eligiblePeers, sharedPageBoundary, smallAndShortSamples,
+    largeSample, expiredContinuation, cacheLifetime, cacheSize, cacheRetries, datesAndScoring,
     paging, failuresAndShorts, chartTitles, titleFallback]) {
     await check();
     console.log("ok", check.name);

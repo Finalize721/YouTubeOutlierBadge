@@ -11,10 +11,10 @@ var OBStore = (function () {
   var api = (typeof browser !== "undefined" ? browser : chrome);
   var local = api.storage.local;
 
-  /* Discard empty Shorts pools cached before secondRow view counts were supported. */
-  var CACHE_VERSION = 4;
+  // Older caches stopped at a raw upload count and lack a continuation.
+  var CACHE_VERSION = 5;
   var MAX_CHANNELS = 400;   /* aşılınca en eski baseline'lar silinir */
-  var MIN_SIZE = 4;   // Three peers plus the video itself.
+  var MIN_SIZE = 4;
   var MAX_SIZE = 180;
 
   var DEFAULTS = {
@@ -92,9 +92,11 @@ var OBStore = (function () {
   function readBaseline(channelId, size, ttlHours) {
     var key = baselineKey(channelId);
     var fresh = function (blob) {
-      if (!blob || blob.v !== CACHE_VERSION || blob.size !== size) return null;
+      if (!blob || blob.v !== CACHE_VERSION) return null;
       if (expired(blob.fetchedAt, ttlHours)) return null;
-      return blob;
+      // The stored pages are independent of the current comparison limit.
+      // Never change a snapshot already being used by another comparison.
+      return blob.size === size ? blob : Object.assign({}, blob, { size: size });
     };
     if (mem[key] !== undefined) return Promise.resolve(fresh(mem[key]));
     return get(key).then(function (r) {

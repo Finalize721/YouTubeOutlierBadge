@@ -236,7 +236,7 @@
 
     channelIdOf(card, videoId).then(function (channelId) {
       if (!channelId) throw new Error("kanal bulunamadı");
-      return OBScore.baseline(channelId, isShort);
+      return OBScore.baseline(channelId, isShort, videoId);
     }).then(function (blob) {
       if (stale()) return;   /* kart başka videoya geçti */
       var own = OBScore.lookupViews(videoId, blob);
@@ -322,6 +322,7 @@
   function updatePanel() {
     if (!settings || !settings.enabled || !settings.showPanel) { OBPanel.remove(); return; }
     var videoId = currentWatchId();
+    OBScore.leaveHistory(videoId);
     if (!videoId) { panelVideoId = null; panelState = null; OBPanel.remove(); return; }
     if (videoId === panelVideoId) {
       if (!OBPanel.placed()) drawPanel();
@@ -337,7 +338,7 @@
       if (!d.channelId) throw new Error("kanal bulunamadı");
       OBStore.writeChannelId("v:" + videoId, d.channelId);
       var isShort = watchIsShort();
-      return OBScore.baseline(d.channelId, isShort).then(function (blob) {
+      return OBScore.baseline(d.channelId, isShort, videoId).then(function (blob) {
         return { blob: blob, isShort: isShort };
       });
     }).then(function (ctx) {

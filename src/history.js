@@ -1,5 +1,5 @@
-/* A watch-page comparison has its own cursor. Nothing here is written to
- * storage or used by the feed, even when both show the same channel. */
+/* Start with the pages already used by the badge. Only this watch page
+ * follows the additional cursor or applies the date filter. */
 var OBHistory = (function () {
   "use strict";
 
@@ -69,8 +69,12 @@ var OBHistory = (function () {
   }
 
   function create(data) {
-    var next = OBTube.channelPages(data.channelId, data.isShort ? "shorts" : "videos");
-    var items = [], scanned = 0, more = true;
+    var seed = data.blob.history;
+    var tab = data.isShort ? "shorts" : "videos";
+    var next = OBTube.channelPages(data.channelId, tab, null, seed);
+    var items = seed ? seed.items.slice() : [];
+    var scanned = seed ? seed.scanned : 0, more = !seed || !!seed.token;
+    var resuming = !!(seed && seed.token);
     var dates = new Map();
     var ownDay = publishedDay(data.publishedText);
     if (ownDay) dates.set(data.videoId, ownDay);
@@ -130,16 +134,30 @@ var OBHistory = (function () {
         return low;
       }
 
-      var target = Math.max(data.blob.size, scanned) + STEP;
+      var target = Math.max(data.blob.size, items.length) + STEP;
       var pages = 0;
       while (more && pages < MAX_PAGES) {
         if (range && items.length && await day(items.length - 1) < range.from) break;
-        if (!range && scanned >= target) break;
+        if (!range && items.length >= target) break;
         check();
-        var page = await next();
+        var page;
+        try {
+          page = await next();
+        } catch (err) {
+          // Restart an expired saved cursor without mixing two snapshots.
+          if (!resuming) throw err;
+          check();
+          var restart = OBTube.channelPages(data.channelId, tab);
+          page = await restart();
+          next = restart;
+          items = [];
+          scanned = 0;
+        }
+        resuming = false;
         scanned += page.items.length;
         items = items.concat(OBScore.comparisonItems(page.items, data.isShort));
         more = page.more;
+        if (seed && active()) OBScore.rememberHistory(data, items, scanned, page.token);
         pages++;
       }
       check();

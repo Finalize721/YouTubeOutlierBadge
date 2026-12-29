@@ -141,7 +141,7 @@ var OBTube = (function () {
       if (low.indexOf("ago") >= 0) published = parts[q];
       /* Süren canlı yayın "12K watching" der; bu izlenme değil anlık izleyici
        * sayısıdır ve baseline'a girerse medyanı bozar. */
-      if (low.indexOf("watching") >= 0) watching = true;
+      if (/watching|waiting/.test(low)) watching = true;
     }
     if (watching) views = null;
     var badges = P.findAll(lv, "badgeViewModel");
@@ -200,14 +200,17 @@ var OBTube = (function () {
     if (titlesOnly) return { videoId: vid, title: P.textOf(vr.title) };
     var published = P.textOf(vr.publishedTimeText);
     var lengthText = P.textOf(vr.lengthText);
+    var countText = P.textOf(vr.viewCountText);
     return {
       videoId: vid,
       title: P.textOf(vr.title),
-      views: P.parseCountEn(P.textOf(vr.viewCountText)),
+      views: /watching|waiting/i.test(countText) ? null : P.parseCountEn(countText),
       publishedText: published,
       ageDays: P.parseAgeDays(published),
       durationSeconds: P.parseDuration(lengthText),
-      membersOnly: false,
+      membersOnly: P.findAll(vr, "metadataBadgeRenderer").some(function (badge) {
+        return /members.only/i.test(badge.style || "") || /members only/i.test(badge.label || "");
+      }),
       wasLive: /streamed/i.test(published),
       isLive: !!P.findFirst(vr, "isLiveNow")
     };
@@ -248,10 +251,15 @@ var OBTube = (function () {
   }
 
   // One cursor per consumer. A failed request leaves its page available for retry.
-  function channelPages(channelId, tab, titleLanguage) {
+  function channelPages(channelId, tab, titleLanguage, resume) {
     var params = CHANNEL_TABS[tab];
     var seen = Object.create(null), tokens = new Set();
     var body = { browseId: channelId, params: params };
+    if (resume) {
+      resume.items.forEach(function (item) { seen[item.id] = true; });
+      body = resume.token ? { continuation: resume.token } : null;
+      if (resume.token) tokens.add(resume.token);
+    }
 
     return async function nextPage() {
       if (!params) throw new Error("bilinmeyen sekme: " + tab);
@@ -268,7 +276,7 @@ var OBTube = (function () {
         tokens.add(token);
         body = { continuation: token };
       }
-      return { items: items, more: !!body };
+      return { items: items, more: !!body, token: body && body.continuation };
     };
   }
 

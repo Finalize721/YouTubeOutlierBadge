@@ -4,7 +4,7 @@
 
 A Firefox extension that puts an outlier score on the corner of every YouTube
 thumbnail. Score = the video's views divided by the **median** views of its
-channel's last N videos. The median is a deliberate choice: a single viral video
+channel's latest N eligible comparison videos. The median is a deliberate choice: a single viral video
 would drag a mean upward and make everything else on that channel look like it
 never outperformed. Shorts are scored against the channel's Shorts, regular
 videos against regular videos, and live streams enter no pool at all. The watch
@@ -53,7 +53,7 @@ shows the stored channel count and cache size. An ≈ marks an estimate.
 
 **Unlimited** stops automatic expiry of channel comparisons and saved
 library scores. The cache still has a 400-channel limit. Changing the
-comparison size can also replace a channel's data. Older view counts and
+comparison size reuses cached pages and fetches more only when needed. Older view counts and
 missing recent uploads can affect scores. To get fresh data, choose **Clear
 cache** and reload YouTube. Saved videos, settings and watch progress stay
 intact. You can refresh saved scores manually in the library.
@@ -64,11 +64,18 @@ Open **Max videos to compare** in the toolbar popup. Click 15, 30, 60, 90,
 120 or 180, or enter any whole number from 4 to 180 and click **Apply**.
 The default is 30. Changes apply to open YouTube tabs.
 
-The limit counts recent uploads on the channel's Videos or Shorts tab before
-filtering. Each eligible upload contributes one view count. The extension skips
-live streams, members-only uploads and missing or zero counts, then excludes
-the video being scored. With 30 usable uploads, a video in that set has 29
-peers. A video outside it has 30. The watch panel shows the actual peer count.
+The limit counts **other eligible videos in the badge median**. With 30
+selected, the extension looks for the 30 newest usable comparisons on the
+channel's Videos or Shorts tab. The current video, members-only uploads,
+live streams, duplicates and missing or zero counts take no slots. For
+example, if the first 30 uploads include the current video and six unavailable
+uploads, the extension looks for seven more comparisons on older pages.
+
+The badge tooltip and watch panel show the actual sample size. YouTube can
+run out of uploads or stop responding. To bound work in the feed, one fetch
+stops after 24 pages or eight consecutive pages without usable uploads.
+At least three comparisons are required for a score.
+
 The watched video's own views come from YouTube's video details when available.
 Thumbnail scores use the larger of the on-card and cached counts when both
 are available.
@@ -79,15 +86,20 @@ Click **Explore history** next to the watch-page score to build the chart.
 It starts closed unless you enable **Open chart by default** in the popup.
 The score still uses the normal channel sample while the chart is closed.
 
-**Load older** scans about 60 more uploads per click, in whole pages.
-For a time window, choose the last 30, 90 or 365 days or select
-**Custom dates**. Both dates are included. The chart shows its own score,
-peer count and median. The main score, saved scores and feed settings stay
-unchanged. **Hide chart** removes the bars and keeps your selection until
-you leave the video.
+**Badge sample** shows the videos used for the regular comparison. The
+current video can also appear as an orange bar. **All loaded** includes all
+eligible uploads from the pages already fetched, including extras beyond
+the badge limit. **Load older** aims for roughly 60 more eligible uploads
+in whole pages. For a time window, choose the last 30, 90 or 365 days or
+select **Custom dates**. Both dates are included.
 
-The first search starts a fresh channel list. Each action reads up to eight
-pages and reuses them on this watch page. When a range is partial, use
+The watch-page badge, median and rank follow the selection. Choose **Badge sample**
+or **Hide chart** to restore the regular score. Reopening the chart restores
+your selection until you leave the video. Feed badges and saved scores keep
+using the popup limit.
+
+The chart reuses the badge's channel pages. Each action can read up to
+eight more pages. When a range is partial, use
 **Continue search**. Publication dates come from video details at the
 boundaries, assuming YouTube lists uploads newest first. If a date cannot be
 verified, the previous chart stays visible. Bars represent current view counts
@@ -136,7 +148,7 @@ Run `node test/history.js` and `node test/progress.js` for offline checks and
   approximate ratio rather than an exact one.
 - Videos under 7 days old have not gathered their views yet and score lower than
   they deserve. The dot next to the badge marks them.
-- The baseline is the channel's last N videos, not its whole history. On a
+- The baseline uses the latest eligible comparison videos. On a
   growing channel an old video scores higher than it should.
 - Members-only videos never expose their view counts, so they neither join a
   baseline nor get a score.

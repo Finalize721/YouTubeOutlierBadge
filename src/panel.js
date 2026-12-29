@@ -289,8 +289,10 @@ var OBPanel = (function () {
     section.append(heading, controls, filter.element, plot);
 
     var history = OBHistory.create(data);
-    var selection = { items: pool, more: true };
-    var range = null, selected = "loaded", busy = false;
+    var initialSample = { items: pool };
+    var selection = initialSample;
+    var range = null, selected = "base", busy = false;
+    var showScore, currentScore = data;
     var buttons = {};
     var chart = null;
     var titleRequest = 0;
@@ -313,6 +315,9 @@ var OBPanel = (function () {
       return btn;
     }
 
+    button("base", T.t("badgeSample"), function () {
+      select("base", null, initialSample);
+    });
     button("loaded", T.t("loaded"), function () {
       var all = history.loaded();
       select("loaded", null, all.items.length ? all : { items: pool, more: true });
@@ -328,7 +333,7 @@ var OBPanel = (function () {
       if (!form.hidden) from.focus();
     });
     custom.setAttribute("aria-expanded", "false");
-    var older = button("older", "", function () { load(selected, range); });
+    var older = button("older", "", function () { load(range ? selected : "loaded", range); });
 
     var initial = OBHistory.recentDays(90);
     function dateField(key, value) {
@@ -390,11 +395,13 @@ var OBPanel = (function () {
       var items = selection.items;
       var result = OBScore.score(data.videoId, data.views, data.isShort,
         data.isShort ? { short: items } : { video: items });
+      currentScore = selected === "base" ? data : result;
+      showScore(currentScore);
 
       Object.keys(buttons).forEach(function (key) {
         if (key !== "older") buttons[key].setAttribute("aria-pressed", String(key === selected));
       });
-      older.hidden = !selection.more;
+      older.hidden = selected === "base" ? !history.loaded().more : !selection.more;
       older.textContent = T.t(range ? "continueRange" : "loadOlder");
       summary.textContent = "";
       if (result.score != null) {
@@ -404,8 +411,8 @@ var OBPanel = (function () {
         summary.appendChild(el("strong", null, T.t("historySmall", result.sample, OBScore.MIN_SAMPLE)));
       }
       if (range) summary.appendChild(el("span", null, range.from + " – " + range.to));
-      summary.appendChild(el("span", null, T.t("historyOnly")));
-      status.textContent = range && selection.more ? T.t("historyPartial")
+      if (selected !== "base") summary.appendChild(el("span", null, T.t("historyOnly")));
+      status.textContent = selected === "base" ? "" : range && selection.more ? T.t("historyPartial")
         : !range && !selection.more ? T.t("historyEnd") : "";
       plot.textContent = "";
       chart = null;
@@ -428,12 +435,15 @@ var OBPanel = (function () {
       refreshTitles: refreshTitles,
       refreshFilter: filter.refresh,
       updateProgress: filter.update,
-      show: function (panel) {
+      show: function (panel, updateScore) {
+        showScore = updateScore;
         panel.appendChild(section);
         if (!plot.firstChild) draw();
+        else showScore(currentScore);
       },
       hide: function () {
         section.remove();
+        showScore = null;
         // Keep the selection for this video but release the bars and tooltip.
         chart = null;
         filter.attach(null, []);
@@ -542,12 +552,8 @@ var OBPanel = (function () {
     panel.textContent = "";
 
     var head = el("div", "ob-panel-head");
-    if (data.score == null) {
-      head.appendChild(el("span", "ob-head-text", T.t("panelNoScore", OBScore.MIN_SAMPLE)));
-    } else {
-      head.appendChild(el("span", "ob-chip " + P.scoreTone(data.score), P.scoreLabel(data.score)));
-      head.appendChild(el("span", "ob-head-text", T.t("panelHead")));
-    }
+    var caption = el("span", "ob-head-text");
+    head.appendChild(caption);
     var toggle = el("button", "ob-action ob-history-toggle");
     toggle.type = "button";
     toggle.addEventListener("click", function () {
@@ -559,18 +565,30 @@ var OBPanel = (function () {
 
     var unit = T.t(data.isShort ? "unitShorts" : "unitVideos");
     var body = el("div", "ob-panel-body");
-    body.appendChild(row(T.t("panelViews"), P.humanCount(data.views)));
-    if (data.median) body.appendChild(row(T.t("panelMedian"),
-      T.t("panelMedianValue", P.humanCount(data.median), data.sample, unit)));
-    if (data.percentile != null) {
-      body.appendChild(row(T.t("panelRank"),
-        T.t("panelRankValue", Math.round(data.percentile * 100))));
-    }
-    if (data.ageDays) {
-      body.appendChild(row(T.t("panelDaily"),
-        T.t("panelDailyValue", P.humanCount(Math.round(data.views / Math.max(1, data.ageDays))))));
-    }
     panel.appendChild(body);
+
+    function showScore(result) {
+      var previous = head.querySelector(".ob-chip");
+      if (previous) previous.remove();
+      if (result.score == null) {
+        caption.textContent = T.t("panelNoScore", OBScore.MIN_SAMPLE);
+      } else {
+        head.prepend(el("span", "ob-chip " + P.scoreTone(result.score), P.scoreLabel(result.score)));
+        caption.textContent = T.t(result === data ? "panelHead" : "selectionHead");
+      }
+      body.textContent = "";
+      body.appendChild(row(T.t("panelViews"), P.humanCount(data.views)));
+      if (result.median) body.appendChild(row(T.t("panelMedian"),
+        T.t("panelMedianValue", P.humanCount(result.median), result.sample, unit)));
+      if (result.percentile != null) {
+        body.appendChild(row(T.t("panelRank"),
+          T.t("panelRankValue", Math.round(result.percentile * 100))));
+      }
+      if (data.ageDays) {
+        body.appendChild(row(T.t("panelDaily"),
+          T.t("panelDailyValue", P.humanCount(Math.round(data.views / Math.max(1, data.ageDays))))));
+      }
+    }
 
     // Only the toggle exists until the chart is opened. YouTube can replace
     // the metadata block, so keep the open state on this video's panel data.
@@ -582,9 +600,10 @@ var OBPanel = (function () {
           var pool = (data.isShort ? data.blob.short : data.blob.video) || [];
           data.historySection = historySection(data, pool);
         }
-        data.historySection.show(panel);
-      } else if (data.historySection) {
-        data.historySection.hide();
+        data.historySection.show(panel, showScore);
+      } else {
+        if (data.historySection) data.historySection.hide();
+        showScore(data);
       }
     }
     updateChart();
